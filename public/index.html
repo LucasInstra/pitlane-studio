@@ -35,10 +35,19 @@
           <input type="file" id="photo" accept="image/jpeg,image/png,image/webp" class="visually-hidden">
           <label for="photo" class="button load"><span aria-hidden="true">↑</span> <span id="load-label">Load photo</span></label>
         </div>
+        <div class="photo-tools reference-tools" id="reference-tools" hidden>
+          <div><p class="photo-name">Reference angles <small>Optional</small></p><p class="muted" id="reference-detail">Choose side and rear photos together. Unseen details are inferred.</p></div>
+          <div class="reference-actions">
+            <input type="file" id="references" accept="image/jpeg,image/png,image/webp" class="visually-hidden" multiple>
+            <label for="references" class="button secondary" id="reference-label">Add angles</label>
+            <button type="button" class="text-button" id="clear-references" hidden>Clear</button>
+          </div>
+        </div>
         <div class="result-tools" id="result-tools" hidden>
           <div class="view-switch" role="group" aria-label="Compare photos">
-            <button type="button" id="original-view" aria-pressed="false">Original</button>
-            <button type="button" id="concept-view" aria-pressed="true">Concept</button>
+            <button type="button" id="original-view" data-view="original" aria-pressed="true">Original</button>
+            <button type="button" id="concept-view" data-view="preview" aria-pressed="false" hidden>Preview</button>
+            <button type="button" data-view="sheet" aria-pressed="false" hidden>4-view final</button>
           </div>
           <a id="download" class="download" download="pitlane-concept.png">Download PNG ↓</a>
         </div>
@@ -49,7 +58,11 @@
         <form id="build">
           <fieldset id="options" aria-label="Car customizations"></fieldset>
           <div class="render-tools">
-            <button type="submit" id="render" disabled><span id="render-label">Render concept</span><span aria-hidden="true">↗</span></button>
+            <div class="render-actions">
+              <button type="submit" id="render" value="preview" disabled><span id="render-label">Render preview</span><span aria-hidden="true">↗</span></button>
+              <button type="submit" id="render-sheet" value="sheet" disabled><span id="sheet-label">Render 4-view final</span><span aria-hidden="true">⊞</span></button>
+            </div>
+            <p class="help">One image edit per button. The final is a single PNG with four angles in the same studio.</p>
             <p class="help" id="render-help" role="status">Checking render engine…</p>
           </div>
         </form>

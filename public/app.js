@@ -1,19 +1,22 @@
-import { categories, MAX_PHOTO_BYTES, PHOTO_TYPES } from './catalog.js';
+import { categories, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './catalog.js';
 
 const byId = (id) => document.getElementById(id);
 const options = byId('options');
 const photoInput = byId('photo');
+const referenceInput = byId('references');
 const renderButton = byId('render');
+const sheetButton = byId('render-sheet');
 const build = byId('build');
 const vehicle = byId('vehicle');
 let photo;
+let references = [];
 let sourceUrl;
-let conceptUrl;
+const resultUrls = new Map();
+const viewButtons = document.querySelectorAll('[data-view]');
 let renderingEnabled = false;
 let provider;
 let engineMessage = 'Checking render engine…';
-let rendering = false;
-let loadSequence = 0;
+let rendering = null;
 let loadingPhoto = false;
 
 for (const category of categories) {
@@ -49,88 +52,135 @@ for (const category of categories) {
 function updateControls(message) {
   const changes = options.querySelectorAll('input:checked:not([value="original"])').length;
   byId('mod-count').textContent = `${changes} ${changes === 1 ? 'mod' : 'mods'}`;
-  options.disabled = rendering;
-  photoInput.disabled = rendering;
-  renderButton.disabled = rendering || loadingPhoto || !renderingEnabled || !photo || !changes;
-  byId('render-label').textContent = rendering ? 'Rendering…' : 'Render concept';
+  const busy = Boolean(rendering) || loadingPhoto;
+  options.disabled = Boolean(rendering);
+  photoInput.disabled = busy;
+  referenceInput.disabled = busy || !photo;
+  byId('clear-references').disabled = busy;
+  renderButton.disabled = busy || !renderingEnabled || !photo || !changes;
+  sheetButton.disabled = renderButton.disabled;
+  byId('render-label').textContent = rendering === 'preview' ? 'Rendering preview…' : 'Render preview';
+  byId('sheet-label').textContent = rendering === 'sheet' ? 'Rendering four views…' : 'Render 4-view final';
   if (!message) {
     if (!renderingEnabled) message = engineMessage;
     else if (!photo) message = 'Load a client car photo to start.';
     else if (!changes) message = 'Select at least one change to render.';
-    else message = `Rendering sends this photo and build sheet to ${provider}.`;
+    else message = `Rendering sends ${references.length ? 'these photos' : 'this photo'} and the build sheet to ${provider}.`;
   }
   byId('render-help').textContent = message;
 }
 
-function showView(concept) {
-  vehicle.src = concept ? conceptUrl : sourceUrl;
-  vehicle.alt = concept ? 'AI concept with the selected customizations' : 'Original client car photo';
-  byId('view-stamp').textContent = concept ? 'AI concept' : 'Source photo';
-  byId('original-view').setAttribute('aria-pressed', String(!concept));
-  byId('concept-view').setAttribute('aria-pressed', String(concept));
+function showView(view) {
+  const result = resultUrls.get(view);
+  vehicle.src = result || sourceUrl;
+  if (result) {
+    const sheet = view === 'sheet';
+    vehicle.alt = sheet ? 'Four studio views of the customized client car' : 'Studio preview of the customized client car';
+    byId('view-stamp').textContent = sheet ? '4-view studio final' : 'AI concept';
+    byId('download').href = result;
+    byId('download').download = sheet ? 'pitlane-studio-sheet.png' : 'pitlane-concept.png';
+  } else {
+    vehicle.alt = 'Original client car photo';
+    byId('view-stamp').textContent = 'Source photo';
+  }
+  for (const button of viewButtons) {
+    const target = button.dataset.view;
+    button.hidden = target !== 'original' && !resultUrls.has(target);
+    button.setAttribute('aria-pressed', String(target === view));
+  }
 }
 
-function clearConcept() {
-  if (conceptUrl) URL.revokeObjectURL(conceptUrl);
-  conceptUrl = null;
+function clearRenders() {
+  for (const url of resultUrls.values()) URL.revokeObjectURL(url);
+  resultUrls.clear();
   byId('result-tools').hidden = true;
   byId('download').removeAttribute('href');
-  if (sourceUrl) showView(false);
+  if (sourceUrl) showView('original');
 }
 
-photoInput.addEventListener('change', async () => {
-  const file = photoInput.files[0];
-  if (!file) return;
-  const sequence = ++loadSequence;
-  photoInput.value = '';
-  byId('photo-error').textContent = '';
-  loadingPhoto = true;
-  updateControls();
-  let url;
+async function photoDimensions(file) {
+  if (!PHOTO_TYPES.includes(file.type)) throw new Error('Choose a JPG, PNG or WebP image.');
+  if (file.size > MAX_PHOTO_BYTES) throw new Error('This photo exceeds 8 MB. Choose a smaller image.');
+  const url = URL.createObjectURL(file);
   try {
-    if (!PHOTO_TYPES.includes(file.type)) throw new Error('Choose a JPG, PNG or WebP image.');
-    if (file.size > MAX_PHOTO_BYTES) throw new Error('This photo exceeds 8 MB. Choose a smaller image.');
-    url = URL.createObjectURL(file);
     const probe = new Image();
     probe.src = url;
     await probe.decode();
-    if (sequence !== loadSequence) return;
-    if (sourceUrl) URL.revokeObjectURL(sourceUrl);
-    photo = file;
-    sourceUrl = url;
-    url = null;
-    clearConcept();
-    byId('viewport').classList.add('has-photo');
-    byId('photo-name').textContent = file.name;
-    byId('photo-detail').textContent = `${probe.naturalWidth} × ${probe.naturalHeight} px · Source photo`;
-    byId('load-label').textContent = 'Replace photo';
-  } catch (error) {
-    if (sequence === loadSequence) {
-      byId('photo-error').textContent = error.name === 'EncodingError' ? 'This photo could not be opened.' : error.message;
-    }
+    return `${probe.naturalWidth} × ${probe.naturalHeight} px`;
   } finally {
-    if (url) URL.revokeObjectURL(url);
-    if (sequence === loadSequence) {
-      loadingPhoto = false;
-      updateControls();
-    }
+    URL.revokeObjectURL(url);
   }
+}
+
+function updateReferenceList() {
+  byId('reference-tools').hidden = !photo;
+  byId('reference-detail').textContent = references.length ? references.map(file => file.name).join(' · ')
+    : 'Choose side and rear photos together. Unseen details are inferred.';
+  byId('reference-label').textContent = references.length ? 'Replace angles' : 'Add angles';
+  byId('clear-references').hidden = !references.length;
+}
+
+async function loadPhotos(event) {
+  const input = event.currentTarget;
+  const files = Array.from(input.files);
+  if (!files.length) return;
+  input.value = '';
+  byId('photo-error').textContent = '';
+  loadingPhoto = true;
+  updateControls();
+  try {
+    if (input === photoInput) {
+      const file = files[0];
+      const dimensions = await photoDimensions(file);
+      if (sourceUrl) URL.revokeObjectURL(sourceUrl);
+      photo = file;
+      sourceUrl = URL.createObjectURL(file);
+      references = [];
+      byId('viewport').classList.add('has-photo');
+      byId('photo-name').textContent = file.name;
+      byId('photo-detail').textContent = `${dimensions} · Source photo`;
+      byId('load-label').textContent = 'Replace photo';
+    } else {
+      if (files.length > MAX_REFERENCE_PHOTOS) throw new Error('Choose at most two reference photos.');
+      for (const file of files) await photoDimensions(file);
+      references = files;
+    }
+    updateReferenceList();
+    clearRenders();
+  } catch (error) {
+    byId('photo-error').textContent = error.name === 'EncodingError' ? 'This photo could not be opened.' : error.message;
+  } finally {
+    loadingPhoto = false;
+    updateControls();
+  }
+}
+
+photoInput.addEventListener('change', loadPhotos);
+referenceInput.addEventListener('change', loadPhotos);
+byId('clear-references').addEventListener('click', () => {
+  references = [];
+  byId('photo-error').textContent = '';
+  updateReferenceList();
+  clearRenders();
+  updateControls();
 });
 
 options.addEventListener('change', () => {
-  clearConcept();
+  clearRenders();
   updateControls();
 });
-byId('original-view').addEventListener('click', () => showView(false));
-byId('concept-view').addEventListener('click', () => showView(true));
+for (const button of viewButtons) button.addEventListener('click', () => showView(button.dataset.view));
 
 build.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (renderButton.disabled) return;
+  const output = event.submitter?.value || 'preview';
   const request = new FormData(build);
+  request.set('output', output);
   request.set('photo', photo);
-  rendering = true;
-  updateControls('Creating your concept. This may take a few minutes.');
+  for (const reference of references) request.append('reference', reference);
+  rendering = output;
+  updateControls(output === 'sheet' ? 'Photographing four angles in one studio sheet…' : 'Creating your studio preview…');
   let message;
   try {
     const response = await fetch('/api/render', { method: 'POST', body: request });
@@ -139,16 +189,16 @@ build.addEventListener('submit', async (event) => {
       throw new Error(detail.error || 'The concept could not be rendered.');
     }
     const blob = await response.blob();
-    clearConcept();
-    conceptUrl = URL.createObjectURL(blob);
-    byId('download').href = conceptUrl;
+    const previous = resultUrls.get(output);
+    if (previous) URL.revokeObjectURL(previous);
+    resultUrls.set(output, URL.createObjectURL(blob));
     byId('result-tools').hidden = false;
-    showView(true);
-    message = 'Concept ready. Compare it with the original or download the PNG.';
+    showView(output);
+    message = output === 'sheet' ? 'Studio sheet ready. Download the four-view PNG.' : 'Concept ready. Compare it with the original or download the PNG.';
   } catch (error) {
     message = error instanceof TypeError ? 'Connection lost. Check the studio server and try again.' : error.message;
   } finally {
-    rendering = false;
+    rendering = null;
     updateControls(message);
   }
 });

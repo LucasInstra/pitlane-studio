@@ -2,7 +2,7 @@ import { exec } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { categories, MAX_PHOTO_BYTES, PHOTO_TYPES } from './public/catalog.js';
+import { categories, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './public/catalog.js';
 
 const port = Number(process.env.PORT || 3000);
 const apiKey = process.env.OPENAI_API_KEY?.trim();
@@ -11,7 +11,8 @@ const azureResource = process.env.AZURE_OPENAI_RESOURCE?.trim() || '';
 const azureDeployment = process.env.AZURE_OPENAI_DEPLOYMENT?.trim() || '';
 const useAzure = Boolean(azureResource || azureDeployment || azureApiKey);
 const provider = useAzure ? 'Azure AI Foundry' : 'OpenAI';
-const model = useAzure ? azureDeployment : process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1.5';
+const model = useAzure ? azureDeployment : process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2';
+const imageQuality = process.env.IMAGE_QUALITY?.trim() || 'low';
 const editsUrl = useAzure
   ? `https://${azureResource}.openai.azure.com/openai/v1/images/edits`
   : 'https://api.openai.com/v1/images/edits';
@@ -32,6 +33,9 @@ class RequestError extends Error {
 }
 
 function configurationIssue() {
+  if (!['low', 'medium', 'high'].includes(imageQuality)) {
+    return 'Set IMAGE_QUALITY to low, medium or high in .env, then restart.';
+  }
   if (useAzure) {
     if (!/^[a-z0-9-]+$/i.test(azureResource) || !azureDeployment) {
       return 'Set AZURE_OPENAI_RESOURCE to the resource subdomain and AZURE_OPENAI_DEPLOYMENT to the deployment name in .env, then restart.';
@@ -73,8 +77,8 @@ async function readForm(req) {
   let total = 0;
   for await (const chunk of req) {
     total += chunk.length;
-    if (total > MAX_PHOTO_BYTES + 16 * 1024) {
-      throw new RequestError(413, 'Choose a photo no larger than 8 MB.');
+    if (total > (1 + MAX_REFERENCE_PHOTOS) * MAX_PHOTO_BYTES + 16 * 1024) {
+      throw new RequestError(413, 'Use one main photo and up to two references, no larger than 8 MB each.');
     }
     chunks.push(chunk);
   }
@@ -85,7 +89,7 @@ async function readForm(req) {
   }
 }
 
-function buildPrompt(form) {
+function buildPrompt(form, output) {
   const edits = [];
   for (const category of categories) {
     const option = category.options.find(({ id }) => id === form.get(category.id));
@@ -94,9 +98,13 @@ function buildPrompt(form) {
   }
   if (!edits.length) throw new RequestError(400, 'Choose at least one change to render.');
   return [
-    'Edit this client car photo into a photorealistic customization proposal.',
-    'Keep the same car, body shape, camera position, framing, lighting and surroundings.',
-    'Apply only the changes listed below. Keep all other details as photographed.',
+    'Photograph the exact vehicle in the first image as a finished customization proposal. Additional input images are alternate views of that same car, for details hidden in the first view.',
+    'Lock the identity of this individual vehicle: generation, trim, silhouette, doors, body panels, lamps, grille, bumpers, glass, badging, decals, accessories and distinguishing marks. Preserve the photographed paint, wheels, tires and ride height except where explicitly changed below. Do not substitute a similar car, add styling upgrades, or mirror asymmetric details.',
+    'Replace the source surroundings with the Pitlane photo studio: seamless neutral light-gray cyclorama, matte gray floor, broad overhead strip softbox and a soft camera-left fill, daylight white balance, natural contact shadows. Use clean automotive catalog photography, a level 70 mm-equivalent lens and realistic reflections. Keep the whole car and both bumpers inside frame.',
+    output === 'sheet'
+      ? 'Deliver one landscape 2-by-2 contact sheet of this ONE finished car. Four equal panels, one complete car per panel: upper left front three-quarter, upper right full side profile, lower left rear three-quarter, lower right straight-on front. Show four genuinely different camera positions, never flip or repeat a view. Keep the same build, studio, lighting, exposure, camera height and relative vehicle scale throughout. No captions, graphics, or text overlays.'
+      : 'Deliver one landscape studio photograph from the viewing angle nearest the first photo; keep the car large in frame. No captions, graphics, or text overlays.',
+    'Apply precisely these changes to the vehicle in every view:',
     ...edits
   ].join('\n');
 }
@@ -105,17 +113,27 @@ async function renderCar(req, res) {
   const issue = configurationIssue();
   if (issue) throw new RequestError(503, issue);
   const form = await readForm(req);
-  const photo = form.get('photo');
-  if (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type) || !photo.size) {
-    throw new RequestError(400, 'Choose a JPEG, PNG or WebP car photo.');
+  const output = form.get('output') ?? 'preview';
+  if (!['preview', 'sheet'].includes(output)) throw new RequestError(400, 'Choose a preview or a studio sheet.');
+  const references = form.getAll('reference');
+  if (references.length > MAX_REFERENCE_PHOTOS) throw new RequestError(400, 'Choose at most two reference photos.');
+  const photos = [form.get('photo'), ...references];
+  for (const photo of photos) {
+    if (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type) || !photo.size) {
+      throw new RequestError(400, 'Choose JPEG, PNG or WebP car photos.');
+    }
+    if (photo.size > MAX_PHOTO_BYTES) throw new RequestError(413, 'Each photo must be no larger than 8 MB.');
   }
-  if (photo.size > MAX_PHOTO_BYTES) throw new RequestError(413, 'Choose a photo no larger than 8 MB.');
 
   const edit = new FormData();
-  edit.set('prompt', buildPrompt(form));
-  edit.set('image', photo, `car.${photo.type.split('/')[1]}`);
+  edit.set('prompt', buildPrompt(form, output));
+  photos.forEach((photo, index) => {
+    const name = index === 0 ? 'car' : `reference-${index}`;
+    edit.append(photos.length === 1 ? 'image' : 'image[]', photo, `${name}.${photo.type.split('/')[1]}`);
+  });
   edit.set('model', model);
-  edit.set('quality', 'medium');
+  edit.set('size', '1536x1024');
+  edit.set('quality', imageQuality);
   edit.set('output_format', 'png');
 
   let result;

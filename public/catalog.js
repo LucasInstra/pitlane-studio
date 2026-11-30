@@ -1,5 +1,6 @@
 // Both the garage menu and the image-edit prompt use these choices.
 export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+export const MAX_REFERENCE_PHOTOS = 2;
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 export const categories = [
