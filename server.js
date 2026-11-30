@@ -89,24 +89,34 @@ async function readForm(req) {
   }
 }
 
-function buildPrompt(form, output) {
+async function buildPrompt(form, output) {
   const edits = [];
   for (const category of categories) {
     const option = category.options.find(({ id }) => id === form.get(category.id));
     if (!option) throw new RequestError(400, `Choose a valid ${category.label.toLowerCase()}.`);
-    if (option.edit) edits.push(option.edit);
+    if (option.id !== 'original') edits.push(`${category.id}.${option.id}`);
   }
   if (!edits.length) throw new RequestError(400, 'Choose at least one change to render.');
-  return [
-    'Photograph the exact vehicle in the first image as a finished customization proposal. Additional input images are alternate views of that same car, for details hidden in the first view.',
-    'Lock the identity of this individual vehicle: generation, trim, silhouette, doors, body panels, lamps, grille, bumpers, glass, badging, decals, accessories and distinguishing marks. Preserve the photographed paint, wheels, tires and ride height except where explicitly changed below. Do not substitute a similar car, add styling upgrades, or mirror asymmetric details.',
-    'Replace the source surroundings with the Pitlane photo studio: seamless neutral light-gray cyclorama, matte gray floor, broad overhead strip softbox and a soft camera-left fill, daylight white balance, natural contact shadows. Use clean automotive catalog photography, a level 70 mm-equivalent lens and realistic reflections. Keep the whole car and both bumpers inside frame.',
-    output === 'sheet'
-      ? 'Deliver one landscape 2-by-2 contact sheet of this ONE finished car. Four equal panels, one complete car per panel: upper left front three-quarter, upper right full side profile, lower left rear three-quarter, lower right straight-on front. Show four genuinely different camera positions, never flip or repeat a view. Keep the same build, studio, lighting, exposure, camera height and relative vehicle scale throughout. No captions, graphics, or text overlays.'
-      : 'Deliver one landscape studio photograph from the viewing angle nearest the first photo; keep the car large in frame. No captions, graphics, or text overlays.',
-    'Apply precisely these changes to the vehicle in every view:',
-    ...edits
-  ].join('\n');
+  let markdown;
+  try {
+    markdown = await readFile(new URL('./IMAGE_PROMPT.md', import.meta.url), 'utf8');
+  } catch {
+    throw new RequestError(500, 'Could not read IMAGE_PROMPT.md in the project folder.');
+  }
+  // Splitting on headings keeps the contributor notes out of the model input.
+  const parts = markdown.split(/^#{2,3} +([^\r\n]+)\r?$/gm);
+  const sections = new Map();
+  for (let i = 1; i < parts.length; i += 2) {
+    const heading = parts[i].trim();
+    if (sections.has(heading)) throw new RequestError(500, `Duplicate heading in IMAGE_PROMPT.md: ${heading}`);
+    sections.set(heading, parts[i + 1].trim());
+  }
+  const layout = output === 'sheet' ? 'Final' : 'Preview';
+  return ['Shared', layout, 'Selected changes', ...edits].map(heading => {
+    const text = sections.get(heading);
+    if (!text) throw new RequestError(500, `Missing or empty section in IMAGE_PROMPT.md: ${heading}`);
+    return text;
+  }).join('\n\n');
 }
 
 async function renderCar(req, res) {
@@ -126,12 +136,13 @@ async function renderCar(req, res) {
   }
 
   const edit = new FormData();
-  edit.set('prompt', buildPrompt(form, output));
+  edit.set('prompt', await buildPrompt(form, output));
   photos.forEach((photo, index) => {
     const name = index === 0 ? 'car' : `reference-${index}`;
     edit.append(photos.length === 1 ? 'image' : 'image[]', photo, `${name}.${photo.type.split('/')[1]}`);
   });
   edit.set('model', model);
+  edit.set('n', '1');
   edit.set('size', '1536x1024');
   edit.set('quality', imageQuality);
   edit.set('output_format', 'png');

@@ -60,7 +60,7 @@ function updateControls(message) {
   renderButton.disabled = busy || !renderingEnabled || !photo || !changes;
   sheetButton.disabled = renderButton.disabled;
   byId('render-label').textContent = rendering === 'preview' ? 'Rendering preview…' : 'Render preview';
-  byId('sheet-label').textContent = rendering === 'sheet' ? 'Rendering four views…' : 'Render 4-view final';
+  byId('sheet-label').textContent = rendering === 'sheet' ? 'Rendering final…' : 'Render final';
   if (!message) {
     if (!renderingEnabled) message = engineMessage;
     else if (!photo) message = 'Load a client car photo to start.';
@@ -75,8 +75,8 @@ function showView(view) {
   vehicle.src = result || sourceUrl;
   if (result) {
     const sheet = view === 'sheet';
-    vehicle.alt = sheet ? 'Four studio views of the customized client car' : 'Studio preview of the customized client car';
-    byId('view-stamp').textContent = sheet ? '4-view studio final' : 'AI concept';
+    vehicle.alt = sheet ? 'Final studio render of the customized client car' : 'Studio preview of the customized client car';
+    byId('view-stamp').textContent = sheet ? 'Studio final' : 'AI concept';
     byId('download').href = result;
     byId('download').download = sheet ? 'pitlane-studio-sheet.png' : 'pitlane-concept.png';
   } else {
@@ -180,7 +180,7 @@ build.addEventListener('submit', async (event) => {
   request.set('photo', photo);
   for (const reference of references) request.append('reference', reference);
   rendering = output;
-  updateControls(output === 'sheet' ? 'Photographing four angles in one studio sheet…' : 'Creating your studio preview…');
+  updateControls(output === 'sheet' ? 'Creating your final studio image…' : 'Creating your studio preview…');
   let message;
   try {
     const response = await fetch('/api/render', { method: 'POST', body: request });
@@ -194,7 +194,7 @@ build.addEventListener('submit', async (event) => {
     resultUrls.set(output, URL.createObjectURL(blob));
     byId('result-tools').hidden = false;
     showView(output);
-    message = output === 'sheet' ? 'Studio sheet ready. Download the four-view PNG.' : 'Concept ready. Compare it with the original or download the PNG.';
+    message = output === 'sheet' ? 'Studio final ready. Download the PNG.' : 'Concept ready. Compare it with the original or download the PNG.';
   } catch (error) {
     message = error instanceof TypeError ? 'Connection lost. Check the studio server and try again.' : error.message;
   } finally {

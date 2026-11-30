@@ -47,7 +47,7 @@
           <div class="view-switch" role="group" aria-label="Compare photos">
             <button type="button" id="original-view" data-view="original" aria-pressed="true">Original</button>
             <button type="button" id="concept-view" data-view="preview" aria-pressed="false" hidden>Preview</button>
-            <button type="button" data-view="sheet" aria-pressed="false" hidden>4-view final</button>
+            <button type="button" data-view="sheet" aria-pressed="false" hidden>Final</button>
           </div>
           <a id="download" class="download" download="pitlane-concept.png">Download PNG ↓</a>
         </div>
@@ -60,9 +60,9 @@
           <div class="render-tools">
             <div class="render-actions">
               <button type="submit" id="render" value="preview" disabled><span id="render-label">Render preview</span><span aria-hidden="true">↗</span></button>
-              <button type="submit" id="render-sheet" value="sheet" disabled><span id="sheet-label">Render 4-view final</span><span aria-hidden="true">⊞</span></button>
+              <button type="submit" id="render-sheet" value="sheet" disabled><span id="sheet-label">Render final</span><span aria-hidden="true">↗</span></button>
             </div>
-            <p class="help">One image edit per button. The final is a single PNG with four angles in the same studio.</p>
+            <p class="help">Go straight to the final or try a preview first. Each button generates one PNG.</p>
             <p class="help" id="render-help" role="status">Checking render engine…</p>
           </div>
         </form>

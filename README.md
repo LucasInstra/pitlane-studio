@@ -4,6 +4,8 @@ A local web prototype for car customization studios. Load the client’s car, ch
 
 [See the GPT Image 2 four-view example](examples/studio-sheet.jpg), generated at low quality from the included coupe drawing and a wheel-detail crop with Cobalt paint selected.
 
+**Edit the image prompt in [IMAGE_PROMPT.md](IMAGE_PROMPT.md).** Change the **Final** paragraph to control the composition of the one output image. For example, replace the four-angle directions with “Deliver one full-car, front three-quarter studio photograph with no panels or captions.” Keep the headings intact. After saving locally (or pulling a teammate’s edit), the next render uses the new wording without a restart.
+
 ## Open the design bay
 
 Requires **Node.js 22.9+**. There are no package dependencies or build steps. From the repository directory:
@@ -36,14 +38,15 @@ Set `AZURE_OPENAI_RESOURCE` to the subdomain from the first command and `AZURE_O
 Restart `npm start`, load the primary photo and select at least one change. Optionally add up to two reference photos of **the same car** (8 MB each). A side or rear view is especially useful: the model has to infer details that are hidden in every source photo.
 
 - **Render preview** requests one image close to the primary photo’s angle, with studio lighting and background.
-- **Render 4-view final** requests one 1536 × 1024 PNG with front three-quarter, side, rear three-quarter and straight-on front views in a 2 × 2 layout. You can go straight to the final without paying for a preview. Both modes use the original photos and the same build sheet; only the selected vehicle parts should change.
+- **Render final** requests one 1536 × 1024 PNG. The default prompt places front three-quarter, side, rear three-quarter and straight-on front views in a 2 × 2 layout. You can go straight to the final without paying for a preview. Both modes use the original photos and the same build sheet; only the selected vehicle parts should change.
 
 Each button makes **one billable image edit**. Reference photos add image-input tokens. Photos stay in the browser until rendering; the local server forwards them and the build sheet to the configured provider. Credentials stay server-side. Preview and final remain available to compare and download until you change the build or photos or close the tab.
 
 ## Project layout
 
 - `public/index.html`, `public/app.js`, `public/studio.css` — the design bay, photo preview and before/after controls.
-- `public/catalog.js` — shared customization options and the edit instruction for each choice.
+- `IMAGE_PROMPT.md` — all wording sent to the image model: vehicle identity, studio lighting, composition and selected changes.
+- `public/catalog.js` — build-sheet choices, display labels and color swatches.
 - `server.js` — local HTTP server, build-sheet validation and image editing integration.
 
 The prototype runs on loopback for one studio workstation. A render is a visual proposal; wheel fitment, ride-height clearance and paint matching still need to be checked by the shop.
