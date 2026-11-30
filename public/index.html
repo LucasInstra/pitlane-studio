@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1a211f">
+  <title>Pitlane Studio — Design bay</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%231a211f'/%3E%3Cpath d='M5 29 15 11h7L12 29zm11 0 10-18h7L23 29z' fill='%23ff7845'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/studio.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand"><i class="stripes" aria-hidden="true"></i>Pitlane<span>Studio</span></div>
+      <span class="micro station"><i></i> Workshop terminal</span>
+    </div>
+  </header>
+  <main>
+    <div class="intro">
+      <p class="micro kicker">Workshop <span>/</span> Garage 01</p>
+      <h1>Design bay<span>.</span></h1>
+      <p>Build a concept around your client’s car. Start with their photo, then dial in the details.</p>
+    </div>
+    <div class="workspace">
+      <section class="preview card" aria-labelledby="preview-title">
+        <div class="panel-head"><h2 id="preview-title"><span class="index">01</span> Vehicle preview</h2><span class="micro panel-code">VIS / 01</span></div>
+        <div class="viewport" id="viewport">
+          <div class="view-stamp micro" id="view-stamp">Studio drawing</div>
+          <img id="vehicle" src="/coupe.svg" alt="Studio line drawing of a sports coupe">
+          <div class="view-id micro" aria-hidden="true">PL—01 <span>+</span></div>
+        </div>
+        <div class="photo-tools">
+          <div><p class="photo-name" id="photo-name">Client car photo</p><p class="muted" id="photo-detail">JPG, PNG or WebP · up to 8 MB</p></div>
+          <input type="file" id="photo" accept="image/jpeg,image/png,image/webp" class="visually-hidden">
+          <label for="photo" class="button load"><span aria-hidden="true">↑</span> <span id="load-label">Load photo</span></label>
+        </div>
+        <div class="result-tools" id="result-tools" hidden>
+          <div class="view-switch" role="group" aria-label="Compare photos">
+            <button type="button" id="original-view" aria-pressed="false">Original</button>
+            <button type="button" id="concept-view" aria-pressed="true">Concept</button>
+          </div>
+          <a id="download" class="download" download="pitlane-concept.png">Download PNG ↓</a>
+        </div>
+        <p id="photo-error" class="error photo-error" role="alert"></p>
+      </section>
+      <section class="sheet card" aria-labelledby="sheet-title">
+        <div class="panel-head"><h2 id="sheet-title"><span class="index">02</span> Build sheet</h2><span class="micro panel-code" id="mod-count">0 mods</span></div>
+        <form id="build">
+          <fieldset id="options" aria-label="Car customizations"></fieldset>
+          <div class="render-tools">
+            <button type="submit" id="render" disabled><span id="render-label">Render concept</span><span aria-hidden="true">↗</span></button>
+            <p class="help" id="render-help" role="status">Checking render engine…</p>
+          </div>
+        </form>
+      </section>
+    </div>
+    <footer><span class="micro">Pitlane Studio <b>/</b> Concept workshop</span><span class="micro">Bay 01</span></footer>
+  </main>
+</body>
+</html>
