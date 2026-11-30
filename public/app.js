@@ -10,6 +10,7 @@ let photo;
 let sourceUrl;
 let conceptUrl;
 let renderingEnabled = false;
+let provider;
 let engineMessage = 'Checking render engine…';
 let rendering = false;
 let loadSequence = 0;
@@ -56,7 +57,7 @@ function updateControls(message) {
     if (!renderingEnabled) message = engineMessage;
     else if (!photo) message = 'Load a client car photo to start.';
     else if (!changes) message = 'Select at least one change to render.';
-    else message = 'Rendering sends this photo and build sheet to OpenAI.';
+    else message = `Rendering sends this photo and build sheet to ${provider}.`;
   }
   byId('render-help').textContent = message;
 }
@@ -155,8 +156,10 @@ build.addEventListener('submit', async (event) => {
 try {
   const response = await fetch('/api/status');
   if (!response.ok) throw new Error();
-  renderingEnabled = (await response.json()).renderingEnabled;
-  engineMessage = 'Preview mode. Set OPENAI_API_KEY in .env and restart to enable rendering.';
+  const status = await response.json();
+  renderingEnabled = status.renderingEnabled;
+  provider = status.provider;
+  engineMessage = status.setupMessage;
 } catch {
   engineMessage = 'Render engine offline. Restart the studio and refresh.';
 }

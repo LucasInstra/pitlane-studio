@@ -1,10 +1,20 @@
+import { exec } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { categories, MAX_PHOTO_BYTES, PHOTO_TYPES } from './public/catalog.js';
 
 const port = Number(process.env.PORT || 3000);
 const apiKey = process.env.OPENAI_API_KEY?.trim();
-const model = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1.5';
+const azureResource = process.env.AZURE_OPENAI_RESOURCE?.trim() || '';
+const azureDeployment = process.env.AZURE_OPENAI_DEPLOYMENT?.trim() || '';
+const useAzure = Boolean(azureResource || azureDeployment);
+const provider = useAzure ? 'Azure AI Foundry' : 'OpenAI';
+const model = useAzure ? azureDeployment : process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1.5';
+const editsUrl = useAzure
+  ? `https://${azureResource}.openai.azure.com/openai/v1/images/edits`
+  : 'https://api.openai.com/v1/images/edits';
+const runCommand = promisify(exec);
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
@@ -18,6 +28,33 @@ class RequestError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+function configurationIssue() {
+  if (useAzure) {
+    if (!/^[a-z0-9-]+$/i.test(azureResource) || !azureDeployment) {
+      return 'Set AZURE_OPENAI_RESOURCE to the resource subdomain and AZURE_OPENAI_DEPLOYMENT to the deployment name in .env, then restart.';
+    }
+  } else if (!apiKey) {
+    return 'Preview mode. Configure Azure AI Foundry or an OpenAI API key in .env and restart to enable rendering.';
+  }
+  return null;
+}
+
+async function imageServiceToken() {
+  if (!useAzure) return apiKey;
+  // The command is fixed. The CLI handles sign-in and token renewal on the workstation.
+  try {
+    const { stdout } = await runCommand(
+      'az account get-access-token --resource https://cognitiveservices.azure.com/ --query accessToken -o tsv --only-show-errors',
+      { timeout: 30_000, windowsHide: true }
+    );
+    const token = stdout.trim();
+    if (token) return token;
+  } catch {
+    // CLI diagnostics can contain account details; return an actionable message instead.
+  }
+  throw new RequestError(503, 'Azure CLI could not provide a token. Check that az is installed and run az login on the studio workstation.');
 }
 
 function sendJson(res, status, data) {
@@ -63,7 +100,8 @@ function buildPrompt(form) {
 }
 
 async function renderCar(req, res) {
-  if (!apiKey) throw new RequestError(503, 'Set OPENAI_API_KEY in .env and restart the studio to enable rendering.');
+  const issue = configurationIssue();
+  if (issue) throw new RequestError(503, issue);
   const form = await readForm(req);
   const photo = form.get('photo');
   if (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type) || !photo.size) {
@@ -80,11 +118,16 @@ async function renderCar(req, res) {
 
   let result;
   try {
-    const response = await fetch('https://api.openai.com/v1/images/edits', {
-      method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: edit,
+    const token = await imageServiceToken();
+    const response = await fetch(editsUrl, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: edit, redirect: 'error',
       signal: AbortSignal.timeout(240_000)
     });
     if (!response.ok) {
+      if (useAzure && [401, 403].includes(response.status)) {
+        throw new RequestError(502, 'Azure denied the edit. Check the az login account and its inference access to this Foundry resource.');
+      }
+      if (useAzure && response.status === 404) throw new RequestError(502, 'Azure could not find this image deployment. Check the resource and deployment names in .env.');
       if ([401, 403].includes(response.status)) throw new RequestError(502, 'Check the studio API key and its image model access.');
       if (response.status === 429) throw new RequestError(429, 'The render limit was reached. Check the API quota or try later.');
       if (response.status === 400) throw new RequestError(422, 'The image service declined the edit. Check the photo and configured model.');
@@ -118,7 +161,8 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (req.method === 'GET' && pathname === '/api/status') {
-      sendJson(res, 200, { renderingEnabled: Boolean(apiKey) });
+      const setupMessage = configurationIssue();
+      sendJson(res, 200, { renderingEnabled: !setupMessage, provider, setupMessage });
       return;
     }
     const asset = assets.get(pathname);

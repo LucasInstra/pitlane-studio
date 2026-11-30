@@ -10,15 +10,24 @@ Requires **Node.js 22.9+**. There are no package dependencies or build steps. Fr
 npm start
 ```
 
-Open **http://127.0.0.1:3000**. Without an API key you can load a JPEG, PNG or WebP (up to 8 MB) and explore the build sheet. Every category starts on **Original**; only selected changes are requested in the edit.
+Open **http://127.0.0.1:3000**. Without a configured image service you can load a JPEG, PNG or WebP (up to 8 MB) and explore the build sheet. Every category starts on **Original**; only selected changes are requested in the edit.
 
 ## Enable AI renders
 
-1. Copy `.env.example` to `.env` next to `server.js`.
-2. Set `OPENAI_API_KEY` to a key with billing and access to an OpenAI image-editing model. The default is `gpt-image-1.5`; set `OPENAI_IMAGE_MODEL` to use another compatible GPT Image model.
-3. Restart `npm start`, load a photo, select at least one change and click **Render concept**. Each render makes a billable image edit.
+Copy `.env.example` to `.env` next to `server.js`, then choose a provider.
 
-The photo stays in the browser until rendering. The local server forwards it and the selected changes to [OpenAI’s image edits endpoint](https://platform.openai.com/docs/api-reference/images/createEdit). The key stays server-side, and Pitlane does not write photos or renders to disk. Download a concept before changing the build sheet, replacing the source photo or closing the tab.
+**Azure AI Foundry:** Use an existing Azure public-cloud GPT Image deployment that supports image edits. Sign in with `az login` on the workstation using an identity with inference access to the resource. To look up the two `.env` values:
+
+```sh
+az cognitiveservices account show -g <resource-group> -n <resource-name> --query properties.customSubDomainName -o tsv
+az cognitiveservices account deployment list -g <resource-group> -n <resource-name> --query "[].{Deployment:name,Model:properties.model.name,ImageEdits:properties.capabilities.imageEdits}" -o table
+```
+
+Set `AZURE_OPENAI_RESOURCE` to the subdomain from the first command and `AZURE_OPENAI_DEPLOYMENT` to the **deployment name** from the second. The server obtains a Microsoft Entra token from Azure CLI at render time and calls the resource’s `/openai/v1/images/edits` endpoint. No Azure key is needed.
+
+**Direct OpenAI:** Leave both Azure settings blank and set `OPENAI_API_KEY` to a key with access to an image-editing model. The default is `gpt-image-1.5`; set `OPENAI_IMAGE_MODEL` to choose another compatible GPT Image model.
+
+Restart `npm start`, load a photo, select at least one change and click **Render concept**. Each render makes one billable image edit. The photo stays in the browser until rendering, when the local server forwards it and the selected changes to the configured provider. Credentials stay server-side; Pitlane does not write photos or renders to disk. Download a concept before changing the build sheet, replacing the photo or closing the tab.
 
 ## Project layout
 
