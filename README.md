@@ -16,16 +16,18 @@ Open **http://127.0.0.1:3000**. Without a configured image service you can load 
 
 Copy `.env.example` to `.env` next to `server.js`, then choose a provider.
 
-**Azure AI Foundry:** Use an existing Azure public-cloud GPT Image deployment that supports image edits. Sign in with `az login` on the workstation using an identity with inference access to the resource. To look up the two `.env` values:
+**Azure AI Foundry:** Use an Azure public-cloud GPT Image deployment that supports image edits. If someone has shared a test configuration with you, save it as **`.env` next to `package.json`** and run `npm start`. With a resource key in the file, you don’t need an Azure account or Azure CLI.
+
+For your own deployment, look up the resource and deployment with Azure CLI:
 
 ```sh
 az cognitiveservices account show -g <resource-group> -n <resource-name> --query properties.customSubDomainName -o tsv
 az cognitiveservices account deployment list -g <resource-group> -n <resource-name> --query "[].{Deployment:name,Model:properties.model.name,ImageEdits:properties.capabilities.imageEdits}" -o table
 ```
 
-Set `AZURE_OPENAI_RESOURCE` to the subdomain from the first command and `AZURE_OPENAI_DEPLOYMENT` to the **deployment name** from the second. The server obtains a Microsoft Entra token from Azure CLI at render time and calls the resource’s `/openai/v1/images/edits` endpoint. No Azure key is needed.
+Set `AZURE_OPENAI_RESOURCE` to the subdomain from the first command and `AZURE_OPENAI_DEPLOYMENT` to the **deployment name** from the second. For authentication, either set `AZURE_OPENAI_API_KEY` to a key from that resource or leave it blank and run `az login` using an identity with inference access. The server uses these credentials to call the resource’s `/openai/v1/images/edits` endpoint. A resource key works across deployments in that resource; use a dedicated test resource when sharing one.
 
-**Direct OpenAI:** Leave both Azure settings blank and set `OPENAI_API_KEY` to a key with access to an image-editing model. The default is `gpt-image-1.5`; set `OPENAI_IMAGE_MODEL` to choose another compatible GPT Image model.
+**Direct OpenAI:** Leave the Azure settings blank and set `OPENAI_API_KEY` to a key with access to an image-editing model. The default is `gpt-image-1.5`; set `OPENAI_IMAGE_MODEL` to choose another compatible GPT Image model.
 
 Restart `npm start`, load a photo, select at least one change and click **Render concept**. Each render makes one billable image edit. The photo stays in the browser until rendering, when the local server forwards it and the selected changes to the configured provider. Credentials stay server-side; Pitlane does not write photos or renders to disk. Download a concept before changing the build sheet, replacing the photo or closing the tab.
 

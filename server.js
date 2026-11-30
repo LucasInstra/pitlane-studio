@@ -6,9 +6,10 @@ import { categories, MAX_PHOTO_BYTES, PHOTO_TYPES } from './public/catalog.js';
 
 const port = Number(process.env.PORT || 3000);
 const apiKey = process.env.OPENAI_API_KEY?.trim();
+const azureApiKey = process.env.AZURE_OPENAI_API_KEY?.trim();
 const azureResource = process.env.AZURE_OPENAI_RESOURCE?.trim() || '';
 const azureDeployment = process.env.AZURE_OPENAI_DEPLOYMENT?.trim() || '';
-const useAzure = Boolean(azureResource || azureDeployment);
+const useAzure = Boolean(azureResource || azureDeployment || azureApiKey);
 const provider = useAzure ? 'Azure AI Foundry' : 'OpenAI';
 const model = useAzure ? azureDeployment : process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1.5';
 const editsUrl = useAzure
@@ -41,8 +42,9 @@ function configurationIssue() {
   return null;
 }
 
-async function imageServiceToken() {
-  if (!useAzure) return apiKey;
+async function imageServiceHeaders() {
+  if (!useAzure) return { Authorization: `Bearer ${apiKey}` };
+  if (azureApiKey) return { 'api-key': azureApiKey };
   // The command is fixed. The CLI handles sign-in and token renewal on the workstation.
   try {
     const { stdout } = await runCommand(
@@ -50,7 +52,7 @@ async function imageServiceToken() {
       { timeout: 30_000, windowsHide: true }
     );
     const token = stdout.trim();
-    if (token) return token;
+    if (token) return { Authorization: `Bearer ${token}` };
   } catch {
     // CLI diagnostics can contain account details; return an actionable message instead.
   }
@@ -118,13 +120,14 @@ async function renderCar(req, res) {
 
   let result;
   try {
-    const token = await imageServiceToken();
+    const headers = await imageServiceHeaders();
     const response = await fetch(editsUrl, {
-      method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: edit, redirect: 'error',
+      method: 'POST', headers, body: edit, redirect: 'error',
       signal: AbortSignal.timeout(240_000)
     });
     if (!response.ok) {
       if (useAzure && [401, 403].includes(response.status)) {
+        if (azureApiKey) throw new RequestError(502, 'Azure denied the edit. Check that AZURE_OPENAI_API_KEY belongs to the configured resource and key access is enabled.');
         throw new RequestError(502, 'Azure denied the edit. Check the az login account and its inference access to this Foundry resource.');
       }
       if (useAzure && response.status === 404) throw new RequestError(502, 'Azure could not find this image deployment. Check the resource and deployment names in .env.');
