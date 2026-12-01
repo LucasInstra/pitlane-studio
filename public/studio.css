@@ -238,6 +238,12 @@ h1 span { color: var(--accent-text); }
 }
 .vehicle-tools label { color: var(--muted); font-size: .875rem; }
 .vehicle-tools small { margin-left: .2em; font-size: .75rem; }
+.vehicle-detect { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.vehicle-detect .help { flex: 1 1 14rem; }
+.vehicle-detect .button { min-height: 38px; }
+.vehicle-suggestions { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: .4rem; }
+.vehicle-suggestions button { min-height: 34px; padding: .35rem .65rem; font-size: .8125rem; }
+.vehicle-suggestions button[aria-pressed=true] { border-color: var(--accent-text); background: var(--accent-surface); color: var(--accent-text); }
 .view-row select, .vehicle-tools select, .vehicle-tools input {
   min-width: 0;
   padding: .48rem .6rem;

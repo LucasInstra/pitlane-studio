@@ -27,7 +27,17 @@ before(async () => {
   const fixture = new URL('./fixtures/capture-edit.mjs', import.meta.url);
   server = spawn(process.execPath, ['--import', fixture.href, 'server.js'], {
     cwd: new URL('../', import.meta.url),
-    env: { ...process.env, PORT: '0', AZURE_MAI_RESOURCE: 'fixture', AZURE_MAI_API_KEY: 'test', PITLANE_CATALOG: catalogCopy },
+    env: {
+      ...process.env,
+      PORT: '0',
+      AZURE_MAI_RESOURCE: 'fixture',
+      AZURE_MAI_API_KEY: 'test',
+      PITLANE_CATALOG: catalogCopy,
+      OPENCODE_API_KEY: 'test-key',
+      VEHICLE_DECISION_URL: 'https://decision.fixture/systemone',
+      VEHICLE_CATALOG_URL: 'https://catalog.fixture/carros',
+      VEHICLE_CATALOG_FILE: 'off'
+    },
     stdio: ['ignore', 'pipe', 'inherit', 'ipc']
   });
   const lines = createInterface({ input: server.stdout });
@@ -67,6 +77,15 @@ async function render(files, output = 'sheet', panels = [], fields = {}) {
 // Status and message together, so a rejection cannot pass for the wrong reason.
 async function failure(response) {
   return `${response.status} ${(await response.json()).error}`;
+}
+
+// Child-process messages arrive on the event loop, after the HTTP response the child already sent.
+async function until(check, timeout = 3_000) {
+  const start = Date.now();
+  while (!check()) {
+    if (Date.now() - start > timeout) throw new Error('Timed out waiting for the studio');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 }
 
 async function captureRender(files, output, panels, fields) {
@@ -294,6 +313,54 @@ test('the body style and make anchor the car in every prompt, and the free-text 
   assert.equal(await failure(await render([['photo', 'red']], 'preview', [], { body: 'spaceship' })), '400 Choose a valid body style.');
 });
 
+test('Jev reads the car from the preview photo and answers make, model and body style', async () => {
+  const messages = [];
+  const collect = (message) => {
+    if (message.decision) messages.push(message);
+  };
+  server.on('message', collect);
+  try {
+    const form = new FormData();
+    form.set('photo', new Blob([await png('red')], { type: 'image/png' }), 'photo.png');
+    const response = await fetch(new URL('/api/identify-vehicle', url), { method: 'POST', body: form });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual([result.make, result.model, result.body], ['Mazda', 'RX-7', 'coupe']);
+    assert.equal(result.vehicle, 'Mazda RX-7');
+    assert.equal(result.confidence, 0.86);
+    assert.deepEqual(result.alternatives, [{ label: 'MX-5', probability: 0.14 }]);
+    assert.equal(result.catalog, 'FIPE');
+    await until(() => messages.length === 2);
+    const [first, second] = messages;
+    const reference = first.decision.state.photo;
+    const asset = first.decision.assets[reference];
+    assert.equal(asset.format, 'jpg');
+    assert.equal(first.decisionHeaders['TypeSafe-Danger-Zone-Images'], 'true');
+    const { width, height } = await sharp(Buffer.from(asset.data_base64, 'base64')).metadata();
+    assert.ok(Math.max(width, height) <= 1568 && Math.min(width, height) >= 280, `${width}x${height} fits the decision API`);
+    assert.ok(Object.values(first.decision.questions.make.criteria).includes('Mazda'), 'the FIPE makes travel as choice options');
+    assert.equal(first.decision.questions.body.type, 'choice');
+    assert.ok(Object.values(second.decision.questions.model.criteria).includes('RX-7'), 'the chosen make models travel as choice options');
+  } finally {
+    server.off('message', collect);
+  }
+});
+
+test('vehicle recognition needs a car photo and stays inside the studio', async () => {
+  const identify = new URL('/api/identify-vehicle', url);
+  const text = await fetch(identify, { method: 'POST', body: 'x', headers: { 'Content-Type': 'text/plain' } });
+  assert.equal(await failure(text), '415 Send a car photo to recognize.');
+  const missing = new FormData();
+  missing.set('note', 'x');
+  assert.equal(await failure(await fetch(identify, { method: 'POST', body: missing })), '400 Choose a JPEG, PNG or WebP car photo.');
+  const unreadable = new FormData();
+  unreadable.set('photo', new Blob(['not an image'], { type: 'image/png' }), 'photo.png');
+  assert.equal(await failure(await fetch(identify, { method: 'POST', body: unreadable })), '400 That photo could not be opened. Choose it again.');
+  const status = await (await fetch(new URL('/api/status', url))).json();
+  assert.equal(status.vehicleRecognition, true, 'a configured decision model shows the detect button');
+  assert.equal(status.vehicleModel, 'jev-1.14');
+});
+
 test('the studio only answers its own address and origin', async () => {
   const status = (headers) => new Promise((resolve, reject) => {
     const req = request(url, { method: 'GET', headers }, (res) => {
@@ -308,6 +375,10 @@ test('the studio only answers its own address and origin', async () => {
   form.append('photo', new Blob([await png('red')], { type: 'image/png' }), 'photo.png');
   const crossSite = await fetch(url, { method: 'POST', body: form, headers: { Origin: 'http://evil.example' } });
   assert.equal(await failure(crossSite), '403 Request must come from this studio.');
+  const detectForm = new FormData();
+  detectForm.append('photo', new Blob([await png('red')], { type: 'image/png' }), 'photo.png');
+  const crossSiteDetect = await fetch(new URL('/api/identify-vehicle', url), { method: 'POST', body: detectForm, headers: { Origin: 'http://evil.example' } });
+  assert.equal(await failure(crossSiteDetect), '403 Request must come from this studio.');
 });
 
 test('photos are checked for type, size and real image content before any edit', async () => {
