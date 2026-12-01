@@ -6,14 +6,15 @@ import { categories, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from '
 
 const port = Number(process.env.PORT || 3000);
 const apiKey = process.env.OPENAI_API_KEY?.trim();
-const useMai = ['AZURE_MAI_RESOURCE', 'AZURE_MAI_DEPLOYMENT', 'AZURE_MAI_API_KEY'].some(key => process.env[key]?.trim());
+const useMai = ['AZURE_MAI_RESOURCE', 'AZURE_MAI_DEPLOYMENT', 'AZURE_MAI_PREVIEW_DEPLOYMENT', 'AZURE_MAI_API_KEY'].some(key => process.env[key]?.trim());
 const prefix = useMai ? 'AZURE_MAI' : 'AZURE_OPENAI';
 const azureApiKey = process.env[`${prefix}_API_KEY`]?.trim();
 const azureResource = process.env[`${prefix}_RESOURCE`]?.trim() || '';
 const azureDeployment = process.env[`${prefix}_DEPLOYMENT`]?.trim() || (useMai ? 'MAI-Image-2.7' : '');
 const useAzure = Boolean(azureResource || azureDeployment || azureApiKey);
 const provider = useAzure ? 'Azure AI Foundry' : 'OpenAI';
-const model = useAzure ? azureDeployment : process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2';
+const finalModel = useAzure ? azureDeployment : process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2';
+const previewModel = useMai ? process.env.AZURE_MAI_PREVIEW_DEPLOYMENT?.trim() || 'MAI-Image-2.7-Flash' : finalModel;
 const imageQuality = process.env.IMAGE_QUALITY?.trim() || 'low';
 const azureApi = useMai ? `${azureResource}.services.ai.azure.com/mai` : `${azureResource}.openai.azure.com/openai`;
 const editsUrl = useAzure ? `https://${azureApi}/v1/images/edits` : 'https://api.openai.com/v1/images/edits';
@@ -144,6 +145,7 @@ async function renderCar(req, res) {
     const name = index === 0 ? 'car' : `reference-${index}`;
     edit.append(imageField, photo, `${name}.${photo.type.split('/')[1]}`);
   });
+  const model = output === 'preview' ? previewModel : finalModel;
   edit.set('model', model);
   if (!useMai) {
     edit.set('n', '1');
@@ -164,7 +166,7 @@ async function renderCar(req, res) {
         if (azureApiKey) throw new RequestError(502, `Azure denied the edit. Check that ${prefix}_API_KEY belongs to the configured resource and key access is enabled.`);
         throw new RequestError(502, 'Azure denied the edit. Check the az login account and its inference access to this Foundry resource.');
       }
-      if (useAzure && response.status === 404) throw new RequestError(502, 'Azure could not find this image deployment. Check the resource and deployment names in .env.');
+      if (useAzure && response.status === 404) throw new RequestError(502, `Azure could not find the image deployment “${model}”. Check the resource and deployment names in .env.`);
       if ([401, 403].includes(response.status)) throw new RequestError(502, 'Check the studio API key and its image model access.');
       if (response.status === 429) throw new RequestError(429, 'The render limit was reached. Check the API quota or try later.');
       if (response.status === 400) throw new RequestError(422, 'The image service declined the edit. Check the photo and configured model.');
@@ -199,7 +201,7 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'GET' && pathname === '/api/status') {
       const setupMessage = configurationIssue();
-      sendJson(res, 200, { renderingEnabled: !setupMessage, provider, model, acceptsWebp: !useMai, setupMessage });
+      sendJson(res, 200, { renderingEnabled: !setupMessage, provider, model: finalModel, previewModel, acceptsWebp: !useMai, setupMessage });
       return;
     }
     const asset = assets.get(pathname);
