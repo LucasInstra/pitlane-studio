@@ -1,6 +1,6 @@
 # Pitlane image prompt
 
-Edit the paragraphs below and keep the headings as written. **Shared** applies to every image. **Final** edits the composition already present in the first input: either the main photo or a sheet assembled from real photos chosen by the studio. `{{view_count}}` is the number of photographed views in that composition. **Final four views** replaces **Final** when the studio asks for a 2×2 sheet that fills missing angles; `{{panel_list}}` lists each panel as photographed or to generate. **Preview** is independent. Only the changes selected in the build sheet are included; the server numbers them and fills `{{change_count}}`. **Checklist** closes every prompt. `{{vehicle}}` in **Shared** is filled from the body style and the optional make and model set in the design bay. Write each change so it stands on its own: never make one change depend on whether another is selected. The one exception is the wheel: the server joins the wheel design and the wheel size into a single instruction, adding **size.original** when a new design keeps the photographed size, **size.keep-design** when only the size changes and **wheels.reference** when the design bay sends the wheel icon as a drawing; those three sections are not menu options. Parts marked `rearOnly` in the catalog (exhaust, diffuser) are not numbered: they follow **Rear-only changes** as an optional list, applied only where the rear bumper is visible. The server reads this file on each render.
+Edit the paragraphs below and keep the headings as written. **Shared** applies to every image. **Final** edits the composition already present in the first input: either the main photo or a sheet assembled from real photos chosen by the studio. `{{view_count}}` is the number of photographed views in that composition. **Final four views** replaces **Final** when the studio asks for a 2×2 sheet that fills missing angles; `{{panel_list}}` lists each panel as photographed or to generate. **Preview** is independent. Only the changes selected in the build sheet are included; the server numbers them and fills `{{change_count}}`. **Checklist** closes every prompt. `{{vehicle}}` in **Shared** is filled from the body style and the optional make and model set in the design bay. Write each change so it stands on its own: never make one change depend on whether another is selected. The one exception is the wheel: the server joins the wheel design and the wheel size into a single instruction, adding **size.original** when a new design keeps the photographed size, **size.keep-design** when only the size changes and **wheels.reference** when the design bay sends the wheel icon as a drawing; those three sections are not menu options. **spoiler.black** is the Gloss black checkbox in the Spoiler tab, sent right after the spoiler change. Spoiler sections ending in `.tailgate` replace the base wording for body styles whose tailgate carries the rear glass (hatchback, SUV, wagon, van); with no body style chosen, both are sent and the model reads the rear from the photos. **tint.keep** is not a menu option either: the server adds it as the last numbered change whenever the window tint stays on Original. Parts marked `rearOnly` in the catalog (exhaust, diffuser) are not numbered: they follow **Rear-only changes** as an optional list, applied only where the rear bumper is visible. The server reads this file on each render.
 
 ## Shared
 
@@ -99,6 +99,10 @@ Add one straight stripe along the lower doors and side sills on each visible sid
 ### livery.roof
 
 Make only the roof panel gloss black, like a black wrap cut exactly at the roof's edges: the flat top surface bounded at the front by the top edge of the windshield, at the back by the top edge of the rear glass, and at each side by the roof edge. Seen from the side, the black shows only as a thin band along the very top of the car, above the side windows. This is not a "floating roof" or blacked-out greenhouse: the pillars stay exactly as photographed, in body color or their original trim. That means the windshield pillars from the roof down to the mirrors, the pillars between the doors, and the rear pillars behind the rear doors, including on a sedan the wide panel that runs from the roof down to the trunk lid. The black never runs down any pillar, never reaches the trunk lid, tailgate or hood, and never thickens into a band above the doors. The window frame of every door, its top rail included, also keeps its photographed color, so each door is one door color from its sill to the top of its window frame. The roof stays gloss black even when a new body color is requested.
+
+### tint.keep
+
+Keep the window tint exactly as photographed. Before editing, look at each window in the photograph: the front door windows, the rear door windows, the small fixed glass and the rear window. Wherever the photograph shows dark film that hides the seats, headrests and steering wheel, the result shows the same dark film that hides them, even in the bright studio light; wherever the glass is clear in the photograph, it stays clear. Do not lighten, darken or remove any film, and never make the front door windows lighter than the rest when they are as dark as the rest in the photograph.
 
 ### tint.light
 
@@ -238,19 +242,36 @@ A diffuser sits only under the rear bumper, at the very back of the car. Add a l
 
 ### spoiler.lip
 
-Add a subtle body-color lip spoiler to the trailing edge of the rear deck or hatch.
+Add a subtle body-color lip spoiler to the trailing edge of the trunk lid.
+
+### spoiler.lip.tailgate
+
+Replace the roof spoiler at the top of the tailgate with a larger sport roof spoiler in body color, like those of factory performance hatchbacks: about twice as deep as a standard one, reaching 15 to 20 cm further back over the rear glass, with a sharp flat trailing edge and small vertical side plates at both ends. It sits on the rear edge of the roof like the factory one, never on uprights, and the change must be obvious next to the photograph. Only one spoiler: never add a second one on the rear glass or lower on the tailgate.
 
 ### spoiler.ducktail
 
-Add a raised ducktail spoiler molded into the rear deck or hatch, in body color.
+Add a raised ducktail spoiler molded into the trunk lid, in body color.
 
 ### spoiler.roof
 
 Add a body-color roof spoiler at the rear edge of the roof, above the rear glass.
 
+### spoiler.roof.tailgate
+
+Replace the roof spoiler at the top of the tailgate with an aggressive raked roof spoiler in body color. What sets it apart is its profile: instead of following the roofline, the blade tilts clearly upward toward the back, at about 20 degrees, so its trailing edge stands several centimeters above the roof and overhangs the rear glass, casting a visible shadow on the glass under it. Seen from the side, the roof ends in a sharp upward kick, not a straight line. One solid piece fixed directly to the rear edge of the roof, never raised on uprights or stilts, never wider than the roof, with no side plates, fins or pieces hanging down beside the rear glass. Only one spoiler: never add a second one on the rear glass or lower on the tailgate.
+
 ### spoiler.wing
 
-Mount a carbon-fiber GT wing on two swan-neck uprights bolted to the rear deck lid or hatch, near its trailing edge, sized like a real aftermarket wing fitted to this car: a curved blade with flat endplates at both ends, clearly a raised wing and not a lip spoiler. Its span, endplates included, stays within the width of the car's body at the taillights and never sticks out past the body sides. The uprights lift the blade a modest distance above the deck lid, roughly a third of the way up toward the roofline: its top stays well below the roofline, never on, above or level with the roof. It shows not only from behind: in a front three-quarter or side view the blade and endplates rise above the rear deck behind the rear side window and show through the glass; in a straight rear view it crosses the lower part of the rear window. In a straight front view the wing is optional: show it only if you can place it correctly, with just its two endplates and the ends of its blade peeking out on both sides of the cabin, beside the rear pillars and below the roofline. If you are not sure you can draw it that way, leave it out of the straight front view entirely; a missing wing there is acceptable, a wing on, above or in front of the roof is not. Keep the same wing, at the same height and size, in every view that shows it.
+Mount a carbon-fiber GT wing on two swan-neck uprights bolted to the trunk lid, near its trailing edge, sized like a real aftermarket wing fitted to this car: a curved blade with flat endplates at both ends, clearly a raised wing and not a lip spoiler. Its span, endplates included, stays within the width of the car's body at the taillights and never sticks out past the body sides. The uprights lift the blade a modest distance above the deck lid, roughly a third of the way up toward the roofline: its top stays well below the roofline, never on, above or level with the roof. It shows not only from behind: in a front three-quarter or side view the blade and endplates rise above the rear deck behind the rear side window and show through the glass; in a straight rear view it crosses the lower part of the rear window. In a straight front view the wing is optional: show it only if you can place it correctly, with just its two endplates and the ends of its blade peeking out on both sides of the cabin, beside the rear pillars and below the roofline. If you are not sure you can draw it that way, leave it out of the straight front view entirely; a missing wing there is acceptable, a wing on, above or in front of the roof is not. Keep the same wing, at the same height and size, in every view that shows it.
+
+
+### spoiler.black
+
+Make the rear spoiler gloss black: the new spoiler if one is fitted, otherwise the photographed roof or trunk spoiler, the whole part from edge to edge. This sets the spoiler's color and overrides any other color given for it, including body-color or carbon parts. The black stops where the spoiler meets the roof: the roof, its side edges, the pillars and the trim around the windows keep their photographed colors, and no black strip, rail or trim is added along the roof. The rest of the car keeps its colors. If the car has no rear spoiler and none is fitted, change nothing.
+
+### spoiler.wing.tailgate
+
+A GT wing on uprights does not suit a tailgate, so fit this instead: Replace the roof spoiler at the top of the tailgate with an aggressive raked roof spoiler in body color. What sets it apart is its profile: instead of following the roofline, the blade tilts clearly upward toward the back, at about 20 degrees, so its trailing edge stands several centimeters above the roof and overhangs the rear glass, casting a visible shadow on the glass under it. Seen from the side, the roof ends in a sharp upward kick, not a straight line. One solid piece fixed directly to the rear edge of the roof, never raised on uprights or stilts, never wider than the roof, with no side plates, fins or pieces hanging down beside the rear glass. Only one spoiler: never add a second one on the rear glass or lower on the tailgate.
 
 ### fenders.flares
 

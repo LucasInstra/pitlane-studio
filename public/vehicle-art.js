@@ -118,6 +118,72 @@ export function vehicleSide(style, { stripe = false, heightDelta } = {}) {
     + `<g transform="translate(0 ${shift})">${clippedColor(body, METAL, accent)}</g>` + clearance);
 }
 
+// Rear spoilers drawn on the rear half of each side profile: the gray car with its glass and wheel
+// cutouts, and the part in solid ink. Points are in drawn coordinates (after any lift), read from
+// each outline: `deck` is the trailing edge of the trunk lid and `deckTo` a point further forward
+// on it, so a lip or ducktail follows the lid's slope; `roof` is where the outer roof line meets
+// the top of the rear glass, with `roofTo` further along the roof. Tailgate bodies carry their
+// spoilers at the roof. Each body has its own tight `box` on the rear, with a little room above
+// and behind the car for the taller parts.
+const spoilerAnchors = {
+  // car-side.svg: lid from (5.1 13.6) to the rear glass at (15.4 11.2); glass up to the roof at (26.4 6).
+  sedan: { box: '-3 -3 46 28', deck: [3.4, 14], deckTo: [15.4, 11.2], roof: [28.4, 5.5], roofTo: [34, 3.2], bumper: .2 },
+  hatchback: { box: '2 -2 44 28', tailgate: true, roof: [23.4, 7.8], roofTo: [31, 5.2] },
+  suv: { box: '0 -6 44 28', tailgate: true, roof: [12, 1], roofTo: [20, 0] },
+  pickup: { box: '-1 -4 56 31', deck: [3.4, 19], deckTo: [20, 19], roof: [43.6, 1.6], roofTo: [50, 1], bumper: 3 },
+  coupe: { box: '0 2 48 29', deck: [5.8, 22.6], deckTo: [25, 17], roof: [39.3, 9.1], roofTo: [42.4, 8.1], bumper: 4 },
+  convertible: { box: '2 8 46 26', deck: [8.4, 24.8], deckTo: [26, 21], bumper: 5 },
+};
+// Lip, ducktail and roof spoilers read at card size a little larger than life.
+const PART_SCALE = 1.3;
+
+// Shapes in a local frame: x runs forward along the lid or roof, negative x points to the rear,
+// and negative y is up, away from the body.
+const localShapes = {
+  // A thin strip on the lid's trailing edge with a slight kick at the end.
+  lip: 'M5 .2L-.2 .2Q-1.2 .1-2-1.3L-1.6-2Q.4-1 5-.4Z',
+  // Grows from the middle of the lid and sweeps up into the tail, one piece with the body.
+  ducktail: 'M9.5 .2Q3-.5-1.6-3.8L-2.2-3.3Q-1.4-.8-.5.4Z',
+  // A small wing on the outer roof line, pointing back over the rear glass.
+  roof: 'M3.6 .2L-2.6 .3L-3.6-1.2L-2.8-1.9Q.4-1 3.6-.5Z',
+  // Tailgate cars: a longer roof spoiler past the corner (lip) or a raked, kicked-up one (roof).
+  tailgateLip: 'M5 .2L0 .2L-5.2 1.1L-5.1-.5Q.4-1.4 5-1.3Z',
+  tailgateRoof: 'M6 .2L0 .2L-6.2-2.1L-5.9-4.1Q0-2.4 6-1.7Z',
+};
+
+const angle = ([x0, y0], [x1, y1]) => (Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI).toFixed(1);
+const placed = (shape, at, to) => `<path d="${shape}" fill="currentColor" transform="translate(${at[0]} ${at[1]}) rotate(${angle(at, to)}) scale(${PART_SCALE})"/>`;
+
+// The GT wing seen from the side: the endplate shows as a flat plate, its rear edge a little higher,
+// on two thin straight struts that splay into an inverted V down to the lid. It stays behind the
+// rear bumper line.
+function wing({ deck: [x0, y0], deckTo: [x1, y1], bumper = 0 }) {
+  const slope = (y1 - y0) / (x1 - x0);
+  const lidY = (x) => +(y0 + (x - x0) * slope + .4).toFixed(2);
+  const rear = Math.max(x0 - 1.4, bumper + .4);
+  const front = rear + 9.4;
+  const top = y0 - 10;
+  const plate = `M${rear} ${top - .8}L${front} ${top + .6}L${front} ${top + 3.4}L${rear} ${top + 2.9}Z`;
+  // Each strut: a thin quad from under the plate down to the lid.
+  const strut = (xTop, xFoot) => `M${xTop} ${top + 3}L${xTop + .8} ${top + 3.1}L${xFoot + .8} ${lidY(xFoot + .4)}L${xFoot} ${lidY(xFoot)}Z`;
+  return `<path d="${plate}${strut(rear + 3.4, rear + 2)}${strut(rear + 4.6, rear + 6.6)}" fill="currentColor"/>`;
+}
+
+export function vehicleSpoiler(style, part) {
+  const profile = profiles[style] ?? profiles.coupe;
+  const anchors = spoilerAnchors[style] ?? spoilerAnchors.coupe;
+  const { body, wheels } = style === 'sedan' ? splitSedanSide() : drawnSide(profile);
+  const car = clippedColor(wheels, METAL) + `<g transform="translate(0 ${-(profile.lift ?? 0)})">${clippedColor(body, METAL)}</g>`;
+  const box = anchors.box;
+  if (part === 'original') return svg(box, car);
+  let shape;
+  if (anchors.tailgate) shape = placed(part === 'lip' ? localShapes.tailgateLip : localShapes.tailgateRoof, anchors.roof, anchors.roofTo);
+  else if (part === 'wing') shape = wing(anchors);
+  else if (part === 'roof' && anchors.roof) shape = placed(localShapes.roof, anchors.roof, anchors.roofTo);
+  else shape = placed(localShapes[part] ?? localShapes.lip, anchors.deck, anchors.deckTo);
+  return svg(box, car + shape);
+}
+
 export function vehicleTop(style, design) {
   const roofSelected = design === 'roof';
   const view = topViews[style] ?? topViews.coupe;

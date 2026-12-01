@@ -19,18 +19,19 @@ export const VIEW_ANGLES = [
 export const FOUR_VIEW_PANELS = ['Top left', 'Top right', 'Bottom left', 'Bottom right'];
 
 // Body style anchors the car's identity in every view, especially in generated panels.
-// `auto` asks the model to read it from the photographs.
+// `auto` asks the model to read it from the photographs. `rear` says where a rear spoiler mounts:
+// on a trunk lid, or at the top of a tailgate that carries the rear glass.
 export const BODY_STYLES = [
   { id: 'auto', label: 'Detect from photos' },
-  { id: 'hatchback', label: 'Hatchback', prompt: 'hatchback: a short rear overhang and a near-vertical tailgate that carries the rear glass, with no separate trunk' },
-  { id: 'sedan', label: 'Sedan', prompt: 'three-box sedan: a separate trunk lid below and behind the rear window' },
-  { id: 'suv', label: 'SUV', prompt: 'SUV or crossover: a tall body, raised ground clearance and an upright tailgate' },
-  { id: 'pickup', label: 'Pickup', prompt: 'pickup truck: a cab followed by an open cargo bed' },
-  { id: 'coupe', label: 'Sport', prompt: 'coupe: two doors and a low roof that slopes down to the rear' },
-  { id: 'convertible', label: 'Convertible', prompt: 'convertible: a folding roof, shown exactly as photographed, open or closed' },
+  { id: 'hatchback', label: 'Hatchback', rear: 'tailgate', prompt: 'hatchback: a short rear overhang and a near-vertical tailgate that carries the rear glass, with no separate trunk' },
+  { id: 'sedan', label: 'Sedan', rear: 'trunk', prompt: 'three-box sedan: a separate trunk lid below and behind the rear window' },
+  { id: 'suv', label: 'SUV', rear: 'tailgate', prompt: 'SUV or crossover: a tall body, raised ground clearance and an upright tailgate' },
+  { id: 'pickup', label: 'Pickup', rear: 'trunk', prompt: 'pickup truck: a cab followed by an open cargo bed' },
+  { id: 'coupe', label: 'Sport', rear: 'trunk', prompt: 'coupe: two doors and a low roof that slopes down to the rear' },
+  { id: 'convertible', label: 'Convertible', rear: 'trunk', prompt: 'convertible: a folding roof, shown exactly as photographed, open or closed' },
   // Continue accepting the original API values while omitting them from the selector.
-  { id: 'wagon', hidden: true, prompt: 'station wagon: the roofline continues past the rear doors over a long cargo area, ending in a tall tailgate' },
-  { id: 'van', hidden: true, prompt: 'van or MPV: a tall one-box body with a short hood' }
+  { id: 'wagon', hidden: true, rear: 'tailgate', prompt: 'station wagon: the roofline continues past the rear doors over a long cargo area, ending in a tall tailgate' },
+  { id: 'van', hidden: true, rear: 'tailgate', prompt: 'van or MPV: a tall one-box body with a short hood' }
 ];
 export const MAX_VEHICLE_NAME = 60;
 
@@ -163,12 +164,15 @@ export const categories = [
   },
   {
     id: 'spoiler', group: 'kit', tab: 'Spoiler', label: 'Rear spoiler',
+    // A checkbox under the choices: the chosen spoiler (or the factory one) in gloss black.
+    toggle: { id: 'black', label: 'Gloss black' },
     options: [
       { id: 'original', label: 'Original' },
       { id: 'lip', label: 'Lip' },
-      { id: 'ducktail', label: 'Ducktail' },
+      { id: 'ducktail', label: 'Ducktail', rear: 'trunk' },
       { id: 'roof', label: 'Roof' },
-      { id: 'wing', label: 'GT wing' }
+      // A GT wing on uprights looks bolted on over a tailgate; those cars get a larger roof spoiler.
+      { id: 'wing', label: 'GT wing', rear: 'trunk' }
     ]
   },
   {
