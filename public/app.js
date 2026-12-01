@@ -1,3 +1,4 @@
+import { buildViewPlan, layoutCells } from './views.js';
 import { BODY_STYLES, categories, groups, FINAL_FRAME, FOUR_VIEW_PANELS, MAX_VEHICLE_NAME, VIEW_ANGLES, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './catalog.js';
 
 const byId = (id) => document.getElementById(id);
@@ -361,7 +362,8 @@ function updateControls(message) {
   byId('sheet-label').textContent = rendering === 'sheet' ? 'Rendering final…' : 'Render final';
   const views = 1 + selectedAngles().length;
   const generated = plan?.panels?.filter(({ kind }) => kind === 'generate').length ?? 0;
-  byId('layout-help').textContent = plan?.error ? `Final: ${plan.error}`
+  byId('layout-help').textContent = !photo ? 'Finals are 16:9 landscape PNGs.'
+    : plan?.error ? `Final: ${plan.error}`
     : generated ? `16:9 final: 2×2 sheet with ${views} photographed and ${generated} generated ${generated === 1 ? 'view' : 'views'}, in one image edit.`
       : views === 1 ? '16:9 final from this photo, in its own framing. Load more photos of the car to show more angles.'
         : `16:9 final: your ${views} photos in one sheet, using one image edit.`;
@@ -380,7 +382,11 @@ function updateControls(message) {
   byId('render-help').textContent = message;
 }
 
+let currentView = 'original';
+const viewExists = (view) => view === 'original' || resultUrls.has(view === 'compare' ? 'preview' : view);
+
 function showView(view) {
+  currentView = view;
   // Compare lays the original photo over the preview, split by a draggable handle.
   const comparing = view === 'compare' && resultUrls.has('preview');
   const result = resultUrls.get(comparing ? 'preview' : view);
@@ -390,7 +396,10 @@ function showView(view) {
   byId('view-stamp').hidden = comparing;
   if (comparing) byId('before').src = sourceUrl;
   else byId('before').removeAttribute('src');
-  byId('download').hidden = view === 'sources';
+  // Download only what is on screen: a render, never the unedited photo or source sheet.
+  const downloadable = Boolean(result) && view !== 'sources';
+  byId('download').hidden = !downloadable;
+  if (!downloadable) byId('download').removeAttribute('href');
   if (comparing) {
     vehicle.alt = 'Studio preview of the customized client car, compared with the original photo';
     byId('download').href = result;
@@ -426,7 +435,8 @@ function clearRenders(views = resultUrls.keys()) {
   }
   byId('result-tools').hidden = !resultUrls.size;
   byId('download').removeAttribute('href');
-  if (sourceUrl) showView(resultUrls.has('preview') ? 'preview' : 'original');
+  // Stay on the current view when it survived (for example Source views after a part change).
+  if (sourceUrl) showView(viewExists(currentView) ? currentView : resultUrls.has('preview') ? 'preview' : 'original');
 }
 
 async function photoDimensions(file) {
@@ -511,6 +521,7 @@ function updateReferenceList() {
     const radio = document.createElement('input');
     radio.type = 'radio';
     radio.name = 'main-photo';
+    radio.setAttribute('aria-label', `Use ${file.name} for the preview`);
     radio.checked = index === mainIndex;
     radio.addEventListener('change', () => {
       mainIndex = index;
@@ -537,55 +548,15 @@ function updateReferenceList() {
   });
 }
 
-// Four views: each photographed panel keeps the angle the studio assigns, and the model fills
-// the remaining panels with the first unused angles, so no angle can appear twice.
+// Four views: each photo keeps the angle the studio assigns (guessed from its file name at
+// first); views.js fills the remaining panels so no angle appears twice.
 const angleChoice = new Map();
 const planMode = () => document.querySelector('input[name=plan]:checked')?.value || 'photos';
-const angleById = (id) => VIEW_ANGLES.find((angle) => angle.id === id);
 const fourViewsAvailable = () => photos.length > 1 && photos.length < FOUR_VIEW_PANELS.length;
-
-// A file name such as "traseira.jpg" or "rear-left.png" is usually the best first guess.
-const ANGLE_HINTS = [
-  ['rear34', /tras|rear|back|tr[aá]s/i],
-  ['side', /lateral|lado|side|perfil|profile/i],
-  ['front34', /frente|front|dianteir/i]
-];
-function guessAngle(file) {
-  return ANGLE_HINTS.find(([, pattern]) => pattern.test(file.name))?.[0];
-}
-
-function assignDefaultAngles(files) {
-  const used = new Set(files.map((file) => angleChoice.get(file)).filter(Boolean));
-  for (const file of files) {
-    if (angleChoice.has(file)) continue;
-    const guess = guessAngle(file);
-    if (guess && !used.has(guess)) {
-      angleChoice.set(file, guess);
-      used.add(guess);
-    }
-  }
-  files.forEach((file, index) => {
-    if (angleChoice.has(file)) return;
-    const preference = index === 0 ? ['front34', 'side', 'rear34', 'front', 'rear'] : ['rear34', 'side', 'front', 'rear', 'front34'];
-    const angle = preference.find((id) => !used.has(id));
-    angleChoice.set(file, angle);
-    used.add(angle);
-  });
-}
 
 function viewPlan() {
   if (planMode() !== 'four' || !fourViewsAvailable()) return null;
-  const files = [photo, ...references];
-  assignDefaultAngles(files);
-  const used = files.map((file) => angleChoice.get(file));
-  if (new Set(used).size !== used.length) return { error: 'Give each photo a different angle.' };
-  const order = (angle) => VIEW_ANGLES.indexOf(angle);
-  const generated = VIEW_ANGLES.filter(({ id }) => !used.includes(id)).slice(0, FOUR_VIEW_PANELS.length - files.length);
-  const panels = [
-    ...files.map((file, index) => ({ kind: 'photo', angle: angleById(used[index]), file })),
-    ...generated.map((angle) => ({ kind: 'generate', angle, file: null }))
-  ].sort((a, b) => order(a.angle) - order(b.angle));
-  return { panels };
+  return buildViewPlan([photo, ...references], angleChoice);
 }
 
 // What the source sheet contains: null cells stay empty for the model to fill. A single photo
@@ -622,27 +593,6 @@ function renderPanelPlan() {
   summary.classList.toggle('error', Boolean(plan?.error));
   summary.textContent = !four ? '' : plan?.error
     || `The model generates: ${plan.panels.filter(({ kind }) => kind === 'generate').map(({ angle }) => angle.label).join(', ')}.`;
-}
-
-// Sheet panels are 16:9 tiles centered on the 16:9 frame: two photos sit side by side, three or
-// four fill a 2×2 grid. A panel much taller than the photo would leave empty space the model
-// tends to fill by enlarging the car.
-function layoutCells(count, width, height, gap) {
-  const cols = count === 1 ? 1 : 2;
-  const rows = Math.ceil(count / cols);
-  let cellWidth = (width - gap * (cols - 1)) / cols;
-  let cellHeight = cellWidth * 9 / 16;
-  if (rows * cellHeight + gap * (rows - 1) > height) {
-    cellHeight = (height - gap * (rows - 1)) / rows;
-    cellWidth = cellHeight * 16 / 9;
-  }
-  const top = (height - (rows * cellHeight + gap * (rows - 1))) / 2;
-  return Array.from({ length: count }, (_, i) => {
-    const row = Math.floor(i / cols);
-    const inRow = Math.min(cols, count - row * cols);
-    const left = (width - (inRow * cellWidth + gap * (inRow - 1))) / 2;
-    return { x: left + (i % cols) * (cellWidth + gap), y: top + row * (cellHeight + gap), w: cellWidth, h: cellHeight };
-  });
 }
 
 // Give the editor real pixels at every requested camera angle rather than a list of views to invent.
@@ -691,7 +641,6 @@ function removePhoto(index) {
   photoSizes.delete(file);
   angleChoice.delete(file);
   if (mainIndex >= photos.length || index < mainIndex) mainIndex = Math.max(0, mainIndex - 1);
-  if (!photos.length) clearRenders();
   photosChanged();
 }
 
@@ -738,9 +687,13 @@ photoInput.addEventListener('change', loadPhotos);
 byId('more-photos').addEventListener('change', loadPhotos);
 // Show the source sheet as soon as the photos or the final mode change, so the studio can judge
 // the layout before paying for a final.
+// layoutRequest tracks the latest photo state, so only the newest sheet is kept. renderStarts
+// tracks renders: a sheet that finishes after a render began is kept but not shown.
 let layoutRequest = 0;
+let renderStarts = 0;
 async function previewLayout() {
   const request = ++layoutRequest;
+  const rendersBefore = renderStarts;
   // The old final no longer matches; the old source sheet stays on screen until the new one is
   // ready, so the card keeps its size while the sheet is redrawn.
   if (resultUrls.has('sheet')) clearRenders(['sheet']);
@@ -758,7 +711,8 @@ async function previewLayout() {
     if (previous) URL.revokeObjectURL(previous);
     resultUrls.set('sources', URL.createObjectURL(layout));
     byId('result-tools').hidden = false;
-    showView('sources');
+    if (rendersBefore === renderStarts && !rendering) showView('sources');
+    else showView(currentView);
   } catch (error) {
     if (request === layoutRequest) byId('photo-error').textContent = error.message;
   }
@@ -800,13 +754,15 @@ build.addEventListener('submit', async (event) => {
     if (plan?.error) throw new Error(plan.error);
     const spec = output === 'sheet' ? layoutSpec() : null;
     const angles = spec ? selectedAngles() : [];
-    const layout = spec ? await createSourceLayout(spec.files, spec.mode) : null;
+    const layout = spec ? await createSourceLayout(spec.files) : null;
     if (layout) request.set('layout', layout);
     for (const { kind, angle } of plan?.panels ?? []) request.append('panel', `${kind}:${angle.id}`);
     request.set('photo', await imageForEdit(photo));
     for (const reference of references) {
       request.append(angles.includes(reference) ? 'angle' : 'reference', await imageForEdit(reference));
     }
+    // A source sheet still being drawn must not take the screen from this render.
+    renderStarts += 1;
     const response = await fetch('/api/render', { method: 'POST', body: request });
     if (!response.ok) {
       const detail = await response.json();
@@ -833,19 +789,7 @@ build.addEventListener('submit', async (event) => {
   }
 });
 
-try {
-  const response = await fetch('/api/status');
-  if (!response.ok) throw new Error();
-  const status = await response.json();
-  renderingEnabled = status.renderingEnabled;
-  provider = status.provider;
-  acceptsWebp = status.acceptsWebp !== false;
-  engineMessage = status.setupMessage;
-} catch {
-  engineMessage = 'Render engine offline. Restart the studio and refresh.';
-}
-updateControls();
-
+// The theme toggle works right away, before the status request below resolves.
 const themeToggle = byId('theme-toggle');
 function showTheme() {
   const dark = document.documentElement.dataset.theme === 'dark';
@@ -859,3 +803,16 @@ themeToggle.addEventListener('click', () => {
   showTheme();
 });
 showTheme();
+
+try {
+  const response = await fetch('/api/status');
+  if (!response.ok) throw new Error();
+  const status = await response.json();
+  renderingEnabled = status.renderingEnabled;
+  provider = status.provider;
+  acceptsWebp = status.acceptsWebp !== false;
+  engineMessage = status.setupMessage;
+} catch {
+  engineMessage = 'Render engine offline. Restart the studio and refresh.';
+}
+updateControls();

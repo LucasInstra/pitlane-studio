@@ -264,6 +264,8 @@ footer { margin: 1.65rem 0 1.2rem; padding-top: .9rem; border-top: 1px solid var
   .station { font-size: .56rem; }
   .panel-head, .photo-tools, .result-tools, .render-tools { padding-inline: .8rem; }
   #options { padding-inline: .8rem; }
+  /* Narrow screens: group tabs wrap instead of hiding the last one past the edge. */
+  .menu-groups { flex-wrap: wrap; overflow: visible; }
   .choices { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
   .choices.wide { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
   .view-stamp { left: .8rem; }
