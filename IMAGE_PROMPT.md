@@ -1,14 +1,16 @@
 # Pitlane image prompt
 
-Edit the paragraphs below and keep the headings as written. **Shared** applies to every image. **Final** edits the composition already present in the first input: either the main photo or a sheet assembled from real photos chosen by the studio. `{{view_count}}` is the number of photographed views in that composition. **Final four views** replaces **Final** when the studio asks for a 2×2 sheet that fills missing angles; `{{panel_list}}` lists each panel as photographed or to generate. **Preview** is independent. Only the changes selected in the build sheet are included; the server numbers them and fills `{{change_count}}`. **Checklist** closes every prompt. `{{vehicle}}` in **Shared** is filled from the body style and the optional make and model set in the design bay. Write each change so it stands on its own: never make one change depend on whether another is selected. The one exception is the wheel: the server joins the wheel design and the wheel size into a single instruction, adding **size.original** when a new design keeps the photographed size and **size.keep-design** when only the size changes; those two sections are not menu options. The server reads this file on each render.
+Edit the paragraphs below and keep the headings as written. **Shared** applies to every image. **Final** edits the composition already present in the first input: either the main photo or a sheet assembled from real photos chosen by the studio. `{{view_count}}` is the number of photographed views in that composition. **Final four views** replaces **Final** when the studio asks for a 2×2 sheet that fills missing angles; `{{panel_list}}` lists each panel as photographed or to generate. **Preview** is independent. Only the changes selected in the build sheet are included; the server numbers them and fills `{{change_count}}`. **Checklist** closes every prompt. `{{vehicle}}` in **Shared** is filled from the body style and the optional make and model set in the design bay. Write each change so it stands on its own: never make one change depend on whether another is selected. The one exception is the wheel: the server joins the wheel design and the wheel size into a single instruction, adding **size.original** when a new design keeps the photographed size, **size.keep-design** when only the size changes and **wheels.reference** when the design bay sends the wheel icon as a drawing; those three sections are not menu options. Parts marked `rearOnly` in the catalog (exhaust, diffuser) are not numbered: they follow **Rear-only changes** as an optional list, applied only where the rear bumper is visible. The server reads this file on each render.
 
 ## Shared
 
-Edit the exact vehicle visible in the first image. It is the source of truth for framing, perspective and visible surfaces. Additional images are original photographs of the same car for resolving details; a detail crop is not another composition to render.
+Edit the exact vehicle visible in the first image. It is the source of truth for framing, perspective and visible surfaces. Additional images are original photographs of the same car for resolving details, except a wheel design drawing when the wheel change says so; a detail crop is not another composition to render.
 
 Trace the photographed silhouette and panel boundaries. In any visible rear, retain the exact tailgate or trunk-lid outline, rear glass and wiper, taillight outline and internal segments, bumper inserts, exhaust openings and badge positions. Keep the same generation, trim, doors, grille, glass shapes, decals, accessories and distinguishing marks. Preserve the photographed paint, wheels, tires, window tint and ride height except where explicitly changed below. Never substitute a similar vehicle, mirror asymmetric details, or invent lettering to make an unreadable badge legible.
 
-Add nothing the photographs do not show. Every part in the result must be visible in a photograph or be asked for by a numbered change: never add an antenna, roof rails, lamps, badges, a spoiler, trim, stickers or accessories, and never reveal more of the car than the photograph shows, so a lamp, panel or corner that is out of frame or hidden in the photograph stays out of frame or hidden. The only exception is an empty panel that a four-view sheet explicitly asks you to draw.
+Replace every license plate, dealer plate or plate holder on the car, front and rear, with a Pitlane studio plate: a matte black plate of exactly the same size, shape, position and angle as the photographed plate, mounted the same way. On it, centered: only the word PITLANE in clean white capital letters, crisp and correctly spelled, with no logo, symbol or icon beside it. Nothing else is written on it: one single line of text, the word PITLANE, with no second line, tagline, small print, registration number, country band, dealer name or frame text. The plate reads exactly the same in every view. Where the car has no plate in the photograph, add none.
+
+Add nothing the photographs do not show. Every part in the result must be visible in a photograph or be asked for by a numbered change: never add an antenna, roof rails, lamps, badges, a spoiler, trim, stickers or accessories, and never reveal more of the car than the photograph shows, so a lamp, panel or corner that is out of frame or hidden in the photograph stays out of frame or hidden. The only exception is an empty panel that a four-view sheet explicitly asks you to draw. A part asked for by a numbered change follows real geometry, not the photograph: where it would be visible from the camera's position, over the roof, beside the cabin or through the glass, it appears, even though the photographed car had nothing there.
 
 Keep the car's real-world proportions exactly: overall length to height, wheelbase, front and rear overhangs, hood and roof length, roof height and window depth, wheel diameter relative to body height, and track width. Never shorten, shrink, stretch, round off or exaggerate the body; it must never look like a toy, a scale model or a cartoon. Keep the photographed perspective and never exaggerate its lens distortion; in a panel you are asked to draw, use a natural, slightly long lens, never a wide-angle lens that bulges the nearest corner.
 
@@ -18,7 +20,7 @@ Render small details with photographic sharpness. Wheels: perfectly round rims t
 
 {{vehicle}}
 
-Always place the car in the Pitlane photo studio, whatever the photograph shows around it. Remove every part of the original surroundings: walls, signs and logos on walls, doors, windows, shelves, furniture, plants, people, other vehicles and objects, and the original floor; only the car itself remains, with its license plate. The studio is a seamless light-gray cyclorama wall that curves smoothly into a matte light-gray floor, with no visible corner or horizon line. Nothing hangs above the car: no ceiling, no lamps, light fixtures, light strips, softboxes, rigging or equipment anywhere in the frame; the soft, even, daylight-balanced light comes from large diffusers outside the picture. Keep natural contact shadows under the tires and subtle reflections on the floor. Improve lighting without moving the camera, rotating the car, or reconstructing anything outside the photographed frame.
+Always place the car in the Pitlane photo studio, whatever the photograph shows around it. Remove every part of the original surroundings: walls, signs and logos on walls, doors, windows, shelves, furniture, plants, people, other vehicles and objects, and the original floor; only the car itself remains, with its plates replaced as described below. The studio is a seamless light-gray cyclorama wall that curves smoothly into a matte light-gray floor, with no visible corner or horizon line. Nothing hangs above the car: no ceiling, no lamps, light fixtures, light strips, softboxes, rigging or equipment anywhere in the frame; the soft, even, daylight-balanced light comes from large diffusers outside the picture. Keep natural contact shadows under the tires and subtle reflections on the floor. Improve lighting without moving the camera, rotating the car, or reconstructing anything outside the photographed frame.
 
 ## Final
 
@@ -30,15 +32,19 @@ Edit the first image in place and deliver one landscape 16:9 PNG: a 2×2 sheet w
 
 {{panel_list}}
 
-Photographed panels keep their real angle and framing. Empty panels are the only place where an angle is added: render each one at its requested angle, at the same scale and camera height as the photographed panels, so the four panels read as one photo shoot of one car. Take every hidden detail from the photographs: same generation, trim, lamps, badges, glass and proportions. Where a side was never photographed, keep its original details plain and consistent instead of inventing distinctive features; the numbered changes still apply there. Never repeat an angle across panels and never mirror a photographed panel to fill another. Apply the same build and studio lighting in every panel: every numbered change that would be visible at a panel's angle appears in that panel, whether it is photographed or drawn, so a drawn rear panel shows the requested diffuser, exhaust tips and spoiler, and never enlarge, stretch or widen the lens on the car to fill a panel. No captions, graphics, or text overlays.
+Photographed panels keep their real angle and framing: edit them in place, so the car keeps exactly the size and position it has in its source panel, with no zoom and no crop. Every panel shows the whole car with clear studio space around it, never touching or cut by a panel edge: roughly a tenth of the panel's width free on each side, and visible floor below the tires. Drawn panels match the photographed ones in scale: the car's height in a drawn panel equals its height in the photographed panels, so a straight front or rear view shows a narrow car with wide empty studio on both sides, never a car stretched or enlarged to fill the panel. Empty panels are the only place where an angle is added: render each one at its requested angle, at the same scale and camera height as the photographed panels, so the four panels read as one photo shoot of one car. Take every hidden detail from the photographs: same generation, trim, lamps, badges, glass and proportions. Where a side was never photographed, keep its original details plain and consistent instead of inventing distinctive features; the numbered changes still apply there. Never repeat an angle across panels and never mirror a photographed panel to fill another. Apply the same build and studio lighting in every panel: every numbered change that would be visible at a panel's angle appears in that panel, whether it is photographed or drawn, so a drawn rear panel shows the requested diffuser, exhaust tips and spoiler, and a front three-quarter panel still shows any requested part at the rear wherever it rises above the rear deck or shows through the glass, and never enlarge, stretch or widen the lens on the car to fill a panel. No captions, graphics, or text overlays.
 
 ## Preview
 
 Deliver one studio photograph from the first photo's exact viewing angle. Keep the same visible parts of the car; do not turn it to show an unseen side. The background is always the plain Pitlane studio described above, never the original surroundings, even partly. No captions, graphics, or text overlays.
 
+## Rear-only changes
+
+These parts belong only to the rear of the car. Wherever the rear bumper is visible, in a photograph or in a panel you are asked to draw, including a rear three-quarter view, they are required and appear identical in every such view: the same tips, count and diffuser seen from that angle. Only if no image shows the rear bumper, leave them out entirely; they must never be moved to another part of the car to make them visible.
+
 ## Checklist
 
-Before finishing, check that nothing of the original surroundings is left and no lamp, light fixture or ceiling is visible, that every tire has the photographed outer diameter, and that every wheel is round, sharp and has the same design and spoke count in every view, and that every badge and center cap matches the photographs. Then check the result against each numbered change. Every change on a part inside the photographed frame or inside a panel you are asked to draw must be clearly visible, including small ones such as wheel color, roof color, window tint and caliper color. A change on a part that no panel shows stays out of the image; never rotate the car or add an angle beyond the panels requested to show it.
+Before finishing, check that nothing of the original surroundings is left and no lamp, light fixture or ceiling is visible, that every plate is the black Pitlane plate reading PITLANE, that every tire has the photographed outer diameter, and that every wheel is round, sharp and has the same design and spoke count in every view, and that every badge and center cap matches the photographs. Then check that no exhaust tip or diffuser appears anywhere but the rear bumper, that any requested exhaust tips and diffuser appear identically in every view that shows the rear bumper, and check the result against each numbered change. Every change on a part inside the photographed frame or inside a panel you are asked to draw must be clearly visible, including small ones such as wheel color, roof color, window tint and caliper color, and any requested part at the far end of the car that shows over the roof, beside the cabin or through the glass. A change on a part that no panel shows stays out of the image; never rotate the car or add an angle beyond the panels requested to show it.
 
 ## Selected changes
 
@@ -102,27 +108,27 @@ Tint every side window and the rear glass with a deep limousine film: the front 
 
 ### wheels.five-spoke
 
-Replace the face of every wheel with a new forged five-spoke design: exactly five wide, straight spokes running from a small center hub to the rim edge, with five large open triangular gaps between them that show the brake behind. Same design on every wheel; only the face inside the rim is new.
+Replace the face of every wheel with a new forged five-spoke design: exactly five wide, straight spokes running from a small center hub to the rim edge, with five large open triangular gaps between them that show the brake behind. Same design on every wheel. Remove the photographed wheel face completely and draw this design in its place, even where the photographed wheels look similar: nothing of the photographed spoke pattern may remain.
 
 ### wheels.mesh
 
-Replace the face of every wheel with a new cross-spoke mesh design: many thin spokes that cross each other in a dense diamond lattice filling the whole wheel face, inside a polished outer lip. Same design on every wheel; only the face inside the rim is new.
+Replace the face of every wheel with a new cross-spoke mesh design: many thin spokes that cross each other in a dense diamond lattice filling the whole wheel face, inside a polished outer lip. Same design on every wheel. Remove the photographed wheel face completely and draw this design in its place, even where the photographed wheels look similar: nothing of the photographed spoke pattern may remain.
 
 ### wheels.turbofan
 
-Replace the face of every wheel with a new rally turbofan design: a nearly solid, flat disc face pierced by about twelve narrow curved slots arranged around the hub like the blades of a turbine fan. Same design on every wheel; only the face inside the rim is new.
+Replace the face of every wheel with a new rally turbofan design: a nearly solid, flat disc face pierced by about twelve narrow curved slots arranged around the hub like the blades of a turbine fan. Same design on every wheel. Remove the photographed wheel face completely and draw this design in its place, even where the photographed wheels look similar: nothing of the photographed spoke pattern may remain.
 
 ### wheels.ten-spoke
 
-Replace the face of every wheel with a new forged ten-spoke design: exactly ten thin, straight, evenly spaced spokes running from the center hub to the rim edge, with ten narrow gaps between them. Same design on every wheel; only the face inside the rim is new.
+Replace the face of every wheel with a new forged ten-spoke design: exactly ten thin, perfectly straight spokes of equal width, evenly spaced and running radially from a small round center hub to the rim edge, with ten equal open gaps between them; no twisted, curved, paired, split or turbine-shaped spokes. Same design on every wheel. Remove the photographed wheel face completely and draw this design in its place, even where the photographed wheels look similar: nothing of the photographed spoke pattern may remain.
 
 ### wheels.y-spoke
 
-Replace the face of every wheel with a new Y-spoke design: five spokes that each leave the center hub as a single arm and split into a Y halfway out, so ten spoke tips meet the rim edge. Same design on every wheel; only the face inside the rim is new.
+Replace the face of every wheel with a new Y-spoke design: five spokes that each leave the center hub as a single arm and split into a Y halfway out, so ten spoke tips meet the rim edge. Same design on every wheel. Remove the photographed wheel face completely and draw this design in its place, even where the photographed wheels look similar: nothing of the photographed spoke pattern may remain.
 
 ### wheels.deep-dish
 
-Replace the face of every wheel with a new deep-dish design: a wide, polished, stepped outer lip around short spokes set far back inside the barrel around the hub. Same design on every wheel; only the face inside the rim is new.
+Replace the face of every wheel with a new deep-dish design: a wide, polished, stepped outer lip around short spokes set far back inside the barrel around the hub. Same design on every wheel. Remove the photographed wheel face completely and draw this design in its place, even where the photographed wheels look similar: nothing of the photographed spoke pattern may remain.
 
 ### rim.silver
 
@@ -147,6 +153,10 @@ Finish every visible wheel in metallic gold, spokes and outer lip included, what
 ### rim.white
 
 Finish every visible wheel in gloss white, spokes and outer lip included, whatever the wheel design.
+
+### wheels.reference
+
+The last image is a flat drawing of this exact wheel design. Copy its spoke count, spoke shapes and arrangement exactly, turned into a real photographed alloy wheel in the requested finish and the photographed perspective. Copy only the design, never the drawing's flat style, outlines, colors or background; the drawing itself never appears in the result.
 
 ### size.original
 
@@ -218,11 +228,11 @@ Add thin carbon-fiber blades below the sills between the wheel arches.
 
 ### diffuser.street
 
-Add a subtle black rear diffuser to the lower rear bumper wherever it is visible, in a photograph or in a panel you are asked to draw.
+A diffuser sits only under the rear bumper, at the very back of the car. Add a subtle black rear diffuser to the lower edge of the rear bumper. Never add it to the front bumper, the sides or anywhere else.
 
 ### diffuser.race
 
-Add a large carbon-fiber race diffuser with tall vertical fins to the lower rear bumper wherever it is visible, in a photograph or in a panel you are asked to draw.
+A diffuser sits only under the rear bumper, at the very back of the car. Add a large carbon-fiber race diffuser with tall vertical fins to the lower edge of the rear bumper. Never add it to the front bumper, the sides or anywhere else.
 
 ### spoiler.lip
 
@@ -238,7 +248,7 @@ Add a body-color roof spoiler at the rear edge of the roof, above the rear glass
 
 ### spoiler.wing
 
-Mount a carbon-fiber GT wing on swan-neck uprights above the rear deck or hatch.
+Mount a carbon-fiber GT wing on two swan-neck uprights bolted to the rear deck lid or hatch, near its trailing edge, sized like a real aftermarket wing fitted to this car: a curved blade with flat endplates at both ends, clearly a raised wing and not a lip spoiler. Its span, endplates included, stays within the width of the car's body at the taillights and never sticks out past the body sides. The uprights lift the blade a modest distance above the deck lid, roughly a third of the way up toward the roofline: its top stays well below the roofline, never on, above or level with the roof. It shows not only from behind: in a front three-quarter or side view the blade and endplates rise above the rear deck behind the rear side window and show through the glass; in a straight rear view it crosses the lower part of the rear window. In a straight front view the wing is optional: show it only if you can place it correctly, with just its two endplates and the ends of its blade peeking out on both sides of the cabin, beside the rear pillars and below the roofline. If you are not sure you can draw it that way, leave it out of the straight front view entirely; a missing wing there is acceptable, a wing on, above or in front of the roof is not. Keep the same wing, at the same height and size, in every view that shows it.
 
 ### fenders.flares
 
@@ -290,12 +300,12 @@ Widen the track with wheel spacers so the wheels sit slightly outboard of the fe
 
 ### exhaust.dual
 
-Where the exhaust outlets are visible, fit two large round polished stainless tips. If no outlet is visible in any photograph or panel you are asked to draw, make no exhaust change.
+Exhaust tips exist only at the bottom of the rear bumper, below the trunk lid or tailgate, where the photographed outlets are. Fit two large round polished stainless tips there. Never place them on the front bumper, fog lights, grille, sides, sills or wheels.
 
 ### exhaust.quad
 
-Where the exhaust outlets are visible, fit four round polished stainless tips, two per side. If no outlet is visible in any photograph or panel you are asked to draw, make no exhaust change.
+Exhaust tips exist only at the bottom of the rear bumper, below the trunk lid or tailgate, where the photographed outlets are. Fit four round polished stainless tips there, two per side. Never place them on the front bumper, fog lights, grille, sides, sills or wheels.
 
 ### exhaust.titanium
 
-Where the exhaust outlets are visible, fit round burnt-titanium tips with a blue-to-gold heat tint. If no outlet is visible in any photograph or panel you are asked to draw, make no exhaust change.
+Exhaust tips exist only at the bottom of the rear bumper, below the trunk lid or tailgate, where the photographed outlets are. Fit round burnt-titanium tips with a blue-to-gold heat tint there. Never place them on the front bumper, fog lights, grille, sides, sills or wheels.

@@ -26,12 +26,26 @@ test('default angles follow the names first and never repeat', () => {
   assert.equal(new Set(kept.values()).size, 3);
 });
 
-test('a four-view plan places photos at their angles and generates each missing angle once', () => {
+test('with both three-quarter views photographed, the model draws the straight front and rear', () => {
   const rear = photo('traseira.jpg');
   const front = photo('frente.jpg');
   const plan = buildViewPlan([rear, front], new Map());
-  assert.deepEqual(plan.panels.map(({ kind, angle }) => `${kind}:${angle.id}`), ['photo:front34', 'generate:side', 'photo:rear34', 'generate:front']);
+  assert.deepEqual(plan.panels.map(({ kind, angle }) => `${kind}:${angle.id}`), ['photo:front34', 'photo:rear34', 'generate:front', 'generate:rear']);
   assert.equal(plan.panels.find(({ angle }) => angle.id === 'rear34').file, rear);
+});
+
+test('otherwise missing angles follow the catalog order, each once', () => {
+  const plan = (names, angles) => {
+    const files = names.map(photo);
+    return buildViewPlan(files, new Map(files.map((file, index) => [file, angles[index]])))
+      .panels.map(({ kind, angle }) => `${kind}:${angle.id}`);
+  };
+  assert.deepEqual(plan(['a.jpg', 'b.jpg'], ['front34', 'side']), ['photo:front34', 'photo:side', 'generate:rear34', 'generate:front']);
+  assert.deepEqual(plan(['a.jpg', 'b.jpg'], ['rear34', 'side']), ['generate:front34', 'photo:side', 'photo:rear34', 'generate:front']);
+  // Only one three-quarter view: the rule does not apply, so side and rear three-quarter are drawn.
+  assert.deepEqual(plan(['a.jpg', 'b.jpg'], ['front34', 'front']), ['photo:front34', 'generate:side', 'generate:rear34', 'photo:front']);
+  // Three photos with both three-quarters: the last panel is the straight front.
+  assert.deepEqual(plan(['a.jpg', 'b.jpg', 'c.jpg'], ['front34', 'rear34', 'side']), ['photo:front34', 'photo:side', 'photo:rear34', 'generate:front']);
 });
 
 test('a four-view plan does not apply to one photo or four, and rejects a repeated angle', () => {

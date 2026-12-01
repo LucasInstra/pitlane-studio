@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
 // Upload limits and the final frame are read once at startup; changing them needs a restart.
-import { FINAL_FRAME, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './public/catalog.js';
+import { FINAL_FRAME, MAX_EDIT_IMAGES, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './public/catalog.js';
 
 // The browser always loads the current catalog, so the server validates every choice (parts,
 // body styles, view angles) against the same file, reloaded whenever catalog.js changes.
@@ -170,11 +170,12 @@ function describeVehicle(form, { BODY_STYLES, MAX_VEHICLE_NAME }) {
 // together with its size: a new design on the photographed size says so explicitly (the model
 // otherwise drifts to bigger, lower-profile wheels), and a size change without a new design keeps
 // the photographed design. Every other change stays one instruction per section.
-function groupWheelChanges(edits, text) {
+function groupWheelChanges(edits, text, hasDesignDrawing) {
   const design = edits.find((heading) => heading.startsWith('wheels.'));
   const size = edits.find((heading) => heading.startsWith('size.'));
   const wheel = !design && !size ? null : [
     design && text(design),
+    design && hasDesignDrawing && text('wheels.reference'),
     text(size ?? 'size.original'),
     !design && text('size.keep-design')
   ].filter(Boolean).join(' ');
@@ -190,15 +191,21 @@ function groupWheelChanges(edits, text) {
   return changes;
 }
 
-async function buildPrompt(form, output, viewCount, plan, catalog) {
+async function buildPrompt(form, output, viewCount, plan, catalog, hasDesignDrawing = false) {
   const vehicle = describeVehicle(form, catalog);
+  // Rear-only parts (exhaust, diffuser) are kept out of the required, numbered list: when no image
+  // shows the rear, a required part gets placed somewhere visible, such as a front fog light.
   const edits = [];
+  const rearEdits = [];
   for (const category of catalog.categories) {
     const option = category.options.find(({ id }) => id === form.get(category.id));
     if (!option) throw new RequestError(400, `Choose a valid ${category.label.toLowerCase()}.`);
-    if (option.id !== 'original') edits.push(`${category.id}.${option.id}`);
+    if (option.id !== 'original') (category.rearOnly ? rearEdits : edits).push(`${category.id}.${option.id}`);
   }
-  if (!edits.length) throw new RequestError(400, 'Choose at least one change to render.');
+  if (!edits.length && !rearEdits.length) throw new RequestError(400, 'Choose at least one change to render.');
+  if (hasDesignDrawing && !edits.some((heading) => heading.startsWith('wheels.'))) {
+    throw new RequestError(400, 'A wheel design drawing needs a new wheel design.');
+  }
   let markdown;
   try {
     markdown = await readFile(new URL('./IMAGE_PROMPT.md', import.meta.url), 'utf8');
@@ -222,10 +229,15 @@ async function buildPrompt(form, output, viewCount, plan, catalog) {
       .replaceAll('{{panel_list}}', plan ? describePanels(plan) : '').replaceAll('{{vehicle}}', vehicle);
   };
   // Numbered changes are easier for the model to apply and check one by one than a run of paragraphs.
-  const grouped = groupWheelChanges(edits, text);
+  const grouped = groupWheelChanges(edits, text, hasDesignDrawing);
   changeCount = grouped.length;
-  const changes = grouped.map((change, index) => `${index + 1}. ${change}`).join('\n');
-  return [text('Shared'), text(layout), text('Selected changes'), changes, text('Checklist')].join('\n\n');
+  const required = grouped.length
+    ? [text('Selected changes'), grouped.map((change, index) => `${index + 1}. ${change}`).join('\n')]
+    : [];
+  const rearOnly = rearEdits.length
+    ? [`${text('Rear-only changes')}\n${rearEdits.map((heading) => `- ${text(heading)}`).join('\n')}`]
+    : [];
+  return [text('Shared'), text(layout), ...required, ...rearOnly, text('Checklist')].join('\n\n');
 }
 
 async function frameFinalPng(bytes) {
@@ -256,7 +268,11 @@ async function renderCar(req, res) {
     throw new RequestError(400, 'A multi-view final requires one source layout and its photographed angles.');
   }
   // The model edits the first image. Only the studio-selected photos in the layout count as output views.
-  const photos = [...layouts, form.get('photo'), ...angles, ...references];
+  // An optional wheel design drawing always goes last, where the prompt says to find it.
+  const designs = form.getAll('design');
+  if (designs.length > 1) throw new RequestError(400, 'Send at most one wheel design drawing.');
+  const photos = [...layouts, form.get('photo'), ...angles, ...references, ...designs];
+  if (photos.length > MAX_EDIT_IMAGES) throw new RequestError(400, `The image service takes at most ${MAX_EDIT_IMAGES} images per edit.`);
   for (const photo of photos) {
     if (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type) || !photo.size) {
       throw new RequestError(400, 'Choose JPEG, PNG or WebP car photos.');
@@ -276,7 +292,7 @@ async function renderCar(req, res) {
   }
 
   const edit = new FormData();
-  edit.set('prompt', await buildPrompt(form, output, plan ? plan.length : 1 + angles.length, plan, catalog));
+  edit.set('prompt', await buildPrompt(form, output, plan ? plan.length : 1 + angles.length, plan, catalog, designs.length > 0));
   if (output === 'sheet') {
     try {
       const source = await frameFinalPng(Buffer.from(await photos[0].arrayBuffer()));
@@ -288,7 +304,7 @@ async function renderCar(req, res) {
   const imageField = useMai || photos.length === 1 ? 'image' : 'image[]';
   const primaryName = multiView ? 'source-layout' : 'car';
   photos.forEach((photo, index) => {
-    const name = index === 0 ? primaryName : `reference-${index}`;
+    const name = index === 0 ? primaryName : designs.includes(photo) ? 'wheel-design' : `reference-${index}`;
     edit.append(imageField, photo, `${name}.${photo.type.split('/')[1]}`);
   });
   const model = output === 'preview' ? previewModel : finalModel;

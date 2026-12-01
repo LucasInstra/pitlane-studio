@@ -42,7 +42,11 @@ export function buildViewPlan(files, choices) {
   const used = files.map((file) => choices.get(file));
   if (new Set(used).size !== used.length) return { error: 'Give each photo a different angle.' };
   const angleById = (id) => VIEW_ANGLES.find((angle) => angle.id === id);
-  const generated = VIEW_ANGLES.filter(({ id }) => !used.includes(id)).slice(0, FOUR_VIEW_PANELS.length - files.length);
+  // With both three-quarter views photographed, the straight front and rear complete the car
+  // better than a side view; otherwise missing angles follow the catalog order.
+  const bothThreeQuarters = used.includes('front34') && used.includes('rear34');
+  const fillOrder = bothThreeQuarters ? ['front', 'rear', 'side'].map(angleById) : VIEW_ANGLES;
+  const generated = fillOrder.filter(({ id }) => !used.includes(id)).slice(0, FOUR_VIEW_PANELS.length - files.length);
   const panels = [
     ...files.map((file, index) => ({ kind: 'photo', angle: angleById(used[index]), file })),
     ...generated.map((angle) => ({ kind: 'generate', angle, file: null }))
