@@ -1,9 +1,22 @@
 import { exec } from 'node:child_process';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
-import { categories, FINAL_FRAME, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './public/catalog.js';
+import { BODY_STYLES, FINAL_FRAME, FOUR_VIEW_PANELS, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, MAX_VEHICLE_NAME, PHOTO_TYPES, VIEW_ANGLES } from './public/catalog.js';
+
+// The browser always loads the current catalog, so the server must validate against the same
+// file: reload the build-sheet choices whenever catalog.js changes, without a restart.
+const catalogUrl = new URL('./public/catalog.js', import.meta.url);
+let catalog = { version: 0, categories: [] };
+async function currentCategories() {
+  const { mtimeMs } = await stat(catalogUrl);
+  if (mtimeMs !== catalog.version) {
+    const { categories } = await import(`${catalogUrl.href}?v=${mtimeMs}`);
+    catalog = { version: mtimeMs, categories };
+  }
+  return catalog.categories;
+}
 
 const port = Number(process.env.PORT || 3000);
 const apiKey = process.env.OPENAI_API_KEY?.trim();
@@ -92,9 +105,51 @@ async function readForm(req) {
   }
 }
 
-async function buildPrompt(form, output, viewCount) {
+// A four-view plan lists the 2×2 panels in sheet order as `photo:<angle>` or `generate:<angle>`.
+// Every angle appears once, so the model is never asked to draw the same side twice.
+function readViewPlan(form, photoCount) {
+  const entries = form.getAll('panel');
+  if (!entries.length) return null;
+  if (entries.length !== FOUR_VIEW_PANELS.length) throw new RequestError(400, 'A four-view final needs exactly four panels.');
+  const plan = entries.map((entry) => {
+    const [kind, id] = String(entry).split(':');
+    const angle = VIEW_ANGLES.find((candidate) => candidate.id === id);
+    if (!['photo', 'generate'].includes(kind) || !angle) throw new RequestError(400, 'Choose a valid angle for every panel.');
+    return { kind, angle };
+  });
+  if (new Set(plan.map(({ angle }) => angle.id)).size !== plan.length) throw new RequestError(400, 'Each panel needs a different angle.');
+  if (plan.filter(({ kind }) => kind === 'photo').length !== photoCount) {
+    throw new RequestError(400, 'The four-view plan must place every selected photo exactly once.');
+  }
+  if (!plan.some(({ kind }) => kind === 'generate')) throw new RequestError(400, 'A four-view plan needs at least one generated panel.');
+  return plan;
+}
+
+function describePanels(plan) {
+  return plan.map(({ kind, angle }, index) => `- ${FOUR_VIEW_PANELS[index]}: ${kind === 'photo'
+    ? `photographed. Keep the client's photo as framed, a ${angle.prompt}.`
+    : `empty. Render this same car, with the same build, in a ${angle.prompt}, keeping the body style, door count and proportions shown in the photographed panels.`}`).join('\n');
+}
+
+// The body style and the optional make and model keep the model from drifting toward another
+// shape, which matters most in generated panels. The name is free text, so only plain name
+// characters reach the prompt.
+function describeVehicle(form) {
+  const style = BODY_STYLES.find(({ id }) => id === (form.get('body') ?? 'auto'));
+  if (!style) throw new RequestError(400, 'Choose a valid body style.');
+  const name = String(form.get('vehicle') ?? '').replace(/[^\p{L}\p{N} .,'!&+()/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_VEHICLE_NAME);
+  const lines = [];
+  if (name) lines.push(`The car is a ${name}. Match the real body shape, proportions and details of that model and generation.`);
+  lines.push(style.prompt
+    ? `Its body style is a ${style.prompt}. Keep exactly this body style and door count in every view; never turn it into another body style.`
+    : 'Identify the body style (hatchback, sedan, wagon, SUV, coupe, pickup or van) and the number of doors from the photographs, and keep exactly that body style and door count in every view; never turn it into another body style.');
+  return lines.join(' ');
+}
+
+async function buildPrompt(form, output, viewCount, plan = null) {
+  const vehicle = describeVehicle(form);
   const edits = [];
-  for (const category of categories) {
+  for (const category of await currentCategories()) {
     const option = category.options.find(({ id }) => id === form.get(category.id));
     if (!option) throw new RequestError(400, `Choose a valid ${category.label.toLowerCase()}.`);
     if (option.id !== 'original') edits.push(`${category.id}.${option.id}`);
@@ -114,12 +169,16 @@ async function buildPrompt(form, output, viewCount) {
     if (sections.has(heading)) throw new RequestError(500, `Duplicate heading in IMAGE_PROMPT.md: ${heading}`);
     sections.set(heading, parts[i + 1].trim());
   }
-  const layout = output === 'sheet' ? 'Final' : 'Preview';
-  return ['Shared', layout, 'Selected changes', ...edits].map(heading => {
-    const text = sections.get(heading);
-    if (!text) throw new RequestError(500, `Missing or empty section in IMAGE_PROMPT.md: ${heading}`);
-    return text.replaceAll('{{view_count}}', String(viewCount));
-  }).join('\n\n');
+  const layout = plan ? 'Final four views' : output === 'sheet' ? 'Final' : 'Preview';
+  const text = (heading) => {
+    const body = sections.get(heading);
+    if (!body) throw new RequestError(500, `Missing or empty section in IMAGE_PROMPT.md: ${heading}`);
+    return body.replaceAll('{{view_count}}', String(viewCount)).replaceAll('{{change_count}}', String(edits.length))
+      .replaceAll('{{panel_list}}', plan ? describePanels(plan) : '').replaceAll('{{vehicle}}', vehicle);
+  };
+  // Numbered changes are easier for the model to apply and check one by one than a run of paragraphs.
+  const changes = edits.map((heading, index) => `${index + 1}. ${text(heading)}`).join('\n');
+  return [text('Shared'), text(layout), text('Selected changes'), changes, text('Checklist')].join('\n\n');
 }
 
 async function frameFinalPng(bytes) {
@@ -142,7 +201,8 @@ async function renderCar(req, res) {
   const angles = form.getAll('angle');
   const layouts = form.getAll('layout');
   if (angles.length + references.length > MAX_REFERENCE_PHOTOS) throw new RequestError(400, 'Choose at most three additional photos.');
-  const multiView = angles.length > 0;
+  const plan = readViewPlan(form, 1 + angles.length);
+  const multiView = angles.length > 0 || Boolean(plan);
   if (multiView && output !== 'sheet') throw new RequestError(400, 'Select additional output angles only for a final.');
   if (layouts.length !== (multiView ? 1 : 0)) {
     throw new RequestError(400, 'A multi-view final requires one source layout and its photographed angles.');
@@ -158,7 +218,7 @@ async function renderCar(req, res) {
   }
 
   const edit = new FormData();
-  edit.set('prompt', await buildPrompt(form, output, 1 + angles.length));
+  edit.set('prompt', await buildPrompt(form, output, plan ? plan.length : 1 + angles.length, plan));
   if (output === 'sheet') {
     try {
       const source = await frameFinalPng(Buffer.from(await photos[0].arrayBuffer()));

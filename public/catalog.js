@@ -4,9 +4,46 @@ export const MAX_REFERENCE_PHOTOS = 3;
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const FINAL_FRAME = { width: 1920, height: 1080, background: '#e6e6e6' };
 
+// Camera angles for a four-view final, in sheet order. Photos keep the angle the studio assigns;
+// the remaining panels are generated, each at a different angle from this list.
+export const VIEW_ANGLES = [
+  { id: 'front34', label: 'Front 3/4', prompt: 'front three-quarter view, showing the front and one side' },
+  { id: 'side', label: 'Side', prompt: 'side profile view, wheels level, camera at door height' },
+  { id: 'rear34', label: 'Rear 3/4', prompt: 'rear three-quarter view, showing the rear and one side' },
+  { id: 'front', label: 'Front', prompt: 'straight-on front view' },
+  { id: 'rear', label: 'Rear', prompt: 'straight-on rear view' }
+];
+export const FOUR_VIEW_PANELS = ['Top left', 'Top right', 'Bottom left', 'Bottom right'];
+
+// Body style anchors the car's identity in every view, especially in generated panels.
+// `auto` asks the model to read it from the photographs.
+export const BODY_STYLES = [
+  { id: 'auto', label: 'Detect from photos' },
+  { id: 'hatchback', label: 'Hatchback', prompt: 'hatchback: a short rear overhang and a near-vertical tailgate that carries the rear glass, with no separate trunk' },
+  { id: 'sedan', label: 'Sedan', prompt: 'three-box sedan: a separate trunk lid below and behind the rear window' },
+  { id: 'wagon', label: 'Wagon', prompt: 'station wagon: the roofline continues past the rear doors over a long cargo area, ending in a tall tailgate' },
+  { id: 'suv', label: 'SUV / crossover', prompt: 'SUV or crossover: a tall body, raised ground clearance and an upright tailgate' },
+  { id: 'coupe', label: 'Coupe', prompt: 'coupe: two doors and a low roof that slopes down to the rear' },
+  { id: 'convertible', label: 'Convertible', prompt: 'convertible: a folding roof, shown exactly as photographed, open or closed' },
+  { id: 'pickup', label: 'Pickup', prompt: 'pickup truck: a cab followed by an open cargo bed' },
+  { id: 'van', label: 'Van / MPV', prompt: 'van or MPV: a tall one-box body with a short hood' }
+];
+export const MAX_VEHICLE_NAME = 60;
+
+// The build sheet shows one group at a time and one tab per category inside it.
+export const groups = [
+  { id: 'body', label: 'Paint & body' },
+  { id: 'wheels', label: 'Wheels' },
+  { id: 'kit', label: 'Body kit' },
+  { id: 'stance', label: 'Stance' }
+];
+
+// `tab` is the short menu label; `label` names the part in the summary and errors.
+// `swatches` categories show each option's hex as a color dot. `rearOnly` parts only render
+// when a photo shows the back of the car; the design bay warns about them.
 export const categories = [
   {
-    id: 'paint', label: 'Body color',
+    id: 'paint', group: 'body', tab: 'Color', label: 'Body color', swatches: true,
     options: [
       { id: 'original', label: 'Original' },
       { id: 'red', label: 'Rosso', hex: '#c93735' },
@@ -18,7 +55,7 @@ export const categories = [
     ]
   },
   {
-    id: 'finish', label: 'Paint finish',
+    id: 'finish', group: 'body', tab: 'Finish', label: 'Paint finish',
     options: [
       { id: 'original', label: 'Original' },
       { id: 'gloss', label: 'Gloss' },
@@ -27,20 +64,158 @@ export const categories = [
     ]
   },
   {
-    id: 'wheels', label: 'Wheel design',
+    id: 'livery', group: 'body', tab: 'Livery', label: 'Stripes & two-tone',
     options: [
       { id: 'original', label: 'Original' },
-      { id: 'five-spoke', label: 'Five-spoke' },
-      { id: 'mesh', label: 'Mesh' },
-      { id: 'turbofan', label: 'Turbofan' }
+      { id: 'stripes', label: 'Twin stripes' },
+      { id: 'side', label: 'Side stripe' },
+      { id: 'roof', label: 'Black roof' }
     ]
   },
   {
-    id: 'stance', label: 'Ride height',
+    id: 'tint', group: 'body', tab: 'Tint', label: 'Window tint',
     options: [
       { id: 'original', label: 'Original' },
-      { id: 'street', label: 'Street −20 mm' },
-      { id: 'track', label: 'Track −35 mm' }
+      { id: 'light', label: 'Light 35%' },
+      { id: 'dark', label: 'Dark 15%' }
+    ]
+  },
+  {
+    id: 'wheels', group: 'wheels', tab: 'Design', label: 'Wheel design',
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'five-spoke', label: 'Five-spoke' },
+      { id: 'ten-spoke', label: 'Ten-spoke' },
+      { id: 'y-spoke', label: 'Y-spoke' },
+      { id: 'mesh', label: 'Mesh' },
+      { id: 'turbofan', label: 'Turbofan' },
+      { id: 'deep-dish', label: 'Deep dish' }
+    ]
+  },
+  {
+    id: 'rim', group: 'wheels', tab: 'Finish', label: 'Wheel finish', swatches: true,
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'silver', label: 'Silver', hex: '#c9ced2' },
+      { id: 'black', label: 'Gloss black', hex: '#1f2124' },
+      { id: 'gunmetal', label: 'Gunmetal', hex: '#4d5459' },
+      { id: 'bronze', label: 'Satin bronze', hex: '#8c6b3f' },
+      { id: 'gold', label: 'Gold', hex: '#c09a3e' },
+      { id: 'white', label: 'White', hex: '#eef0ee' }
+    ]
+  },
+  {
+    id: 'size', group: 'wheels', tab: 'Size', label: 'Wheel size',
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'plus1', label: '+1 inch' },
+      { id: 'plus2', label: '+2 inch' },
+      { id: 'plus3', label: '+3 inch' }
+    ]
+  },
+  {
+    id: 'tyres', group: 'wheels', tab: 'Tyres', label: 'Tyre sidewall',
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'letters', label: 'White letters' },
+      { id: 'redline', label: 'Red line' },
+      { id: 'whitewall', label: 'Whitewall' }
+    ]
+  },
+  {
+    id: 'calipers', group: 'wheels', tab: 'Calipers', label: 'Brake calipers', swatches: true,
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'red', label: 'Red', hex: '#c62a2a' },
+      { id: 'yellow', label: 'Yellow', hex: '#e8b82a' },
+      { id: 'orange', label: 'Orange', hex: '#ee7a2f' },
+      { id: 'blue', label: 'Blue', hex: '#2f63c4' },
+      { id: 'black', label: 'Black', hex: '#1f2124' }
+    ]
+  },
+  {
+    id: 'front', group: 'kit', tab: 'Front', label: 'Front splitter',
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'lip', label: 'Lip' },
+      { id: 'splitter', label: 'Track splitter' }
+    ]
+  },
+  {
+    id: 'skirts', group: 'kit', tab: 'Skirts', label: 'Side skirts',
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'skirts', label: 'Body color' },
+      { id: 'blades', label: 'Carbon blades' }
+    ]
+  },
+  {
+    id: 'diffuser', group: 'kit', tab: 'Diffuser', label: 'Rear diffuser', rearOnly: true,
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'street', label: 'Street' },
+      { id: 'race', label: 'Race' }
+    ]
+  },
+  {
+    id: 'spoiler', group: 'kit', tab: 'Spoiler', label: 'Rear spoiler',
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'lip', label: 'Lip' },
+      { id: 'ducktail', label: 'Ducktail' },
+      { id: 'roof', label: 'Roof' },
+      { id: 'wing', label: 'GT wing' }
+    ]
+  },
+  {
+    id: 'fenders', group: 'kit', tab: 'Fenders', label: 'Fenders',
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'flares', label: 'Flares' },
+      { id: 'widebody', label: 'Widebody' }
+    ]
+  },
+  {
+    id: 'hood', group: 'kit', tab: 'Hood', label: 'Hood',
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'vented', label: 'Vented' },
+      { id: 'carbon', label: 'Carbon' }
+    ]
+  },
+  {
+    id: 'exhaust', group: 'kit', tab: 'Exhaust', label: 'Exhaust tips', rearOnly: true,
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'dual', label: 'Dual round' },
+      { id: 'quad', label: 'Quad round' },
+      { id: 'titanium', label: 'Burnt titanium' }
+    ]
+  },
+  {
+    id: 'stance', group: 'stance', tab: 'Height', label: 'Ride height',
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'lifted', label: 'Lifted +40 mm' },
+      { id: 'street', label: 'Street -20 mm' },
+      { id: 'track', label: 'Track -35 mm' },
+      { id: 'slammed', label: 'Slammed -60 mm' }
+    ]
+  },
+  {
+    id: 'camber', group: 'stance', tab: 'Camber', label: 'Camber',
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'mild', label: 'Mild -1.5°' },
+      { id: 'aggressive', label: 'Aggressive -4°' }
+    ]
+  },
+  {
+    id: 'fitment', group: 'stance', tab: 'Fitment', label: 'Wheel fitment',
+    options: [
+      { id: 'original', label: 'Original' },
+      { id: 'flush', label: 'Flush' },
+      { id: 'wide', label: 'Wide track' }
     ]
   }
 ];
