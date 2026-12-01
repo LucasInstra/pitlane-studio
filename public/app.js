@@ -1,9 +1,11 @@
 import { bodyKitIcons } from './body-kit-art.js';
-import { vehicleSide, vehicleTop } from './vehicle-art.js';
+import { vehicleSide, vehicleSpoiler, vehicleTop } from './vehicle-art.js';
 import { buildViewPlan, layoutCells } from './views.js';
 import { BODY_STYLES, categories, groups, FINAL_FRAME, FOUR_VIEW_PANELS, MAX_EDIT_IMAGES, MAX_VEHICLE_NAME, VIEW_ANGLES, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './catalog.js';
 
 const byId = (id) => document.getElementById(id);
+// Form field of a category toggle, for example "spoiler-black".
+const toggleName = (category) => `${category.id}-${category.toggle.id}`;
 const options = byId('options');
 const photoInput = byId('photo');
 const angleOptions = byId('angle-options');
@@ -72,12 +74,20 @@ const brakeCaliper = (color) => svg('<circle cx="14" cy="16" r="11" fill="var(--
   + '<path d="M26.4 12.7v6.6" stroke-width="1.1"/>');
 
 const ACCENT_STROKE = 'stroke="var(--accent-text)"';
-// Tint: a side greenhouse with fixed glass tones, so a darker tint reads darker in either theme.
-const GREENHOUSE = 'M4 23L8.6 12.4C9.8 10 11.6 9 14.6 9H20.4C23.6 9 25.4 10.4 27 13L29.4 23Z';
-const glass = (tint, dashed = false) => svg(`<path d="${GREENHOUSE}" fill="#a9bfc6" stroke="none"/>`
-  + (tint ? `<path d="${GREENHOUSE}" fill="#111514" fill-opacity="${tint}" stroke="none"/>` : '')
-  + '<path d="M8.5 20.5L14 12.5M11.8 20.5L15.4 15.2" stroke="#fff" stroke-width="1.1" opacity=".55"/>'
-  + `<path d="${GREENHOUSE}" stroke-width="1.4"${dashed ? ' stroke-dasharray="2.2 2"' : ''}/><path d="M17.4 9.4V22.6" stroke-width="1.8"/>`);
+// Tint: the upper side of a car (roof, pillars, beltline and the top of the doors) with its glass
+// in fixed tones, so a darker tint reads darker in either theme. Clear glass keeps its reflections;
+// through light film the seats still show, through dark film they do not.
+const TINT_BOX = '0 0 64 30';
+const SIDE_GLASS = 'M9.4 21.4L16.4 11.6Q19 8.8 25 8.6H41Q48.4 8.8 54.6 15.2L58.2 21.4Z';
+const tintSide = (glassFill, seatOpacity) => svg(`<path d="${SIDE_GLASS}" fill="${glassFill}" stroke="none"/>`
+  // Headrests behind the glass.
+  + `<path d="M28.6 21.4v-5.2q0-1.6 1.6-1.6h1q1.4 0 1.4 1.6v5.2Z M46.2 21.4v-4.8q0-1.6 1.6-1.6h1q1.4 0 1.4 1.6v4.8Z" fill="#3a4046" fill-opacity="${seatOpacity}" stroke="none"/>`
+  + '<path d="M16.6 19.6L22.4 12.2M20.4 19.6L25.4 13.4" stroke="#fff" stroke-width="1" opacity=".7"/>'
+  // Roof arc, A and C pillars, B pillar, beltline and the door shut lines below it.
+  + '<path d="M3.6 21.6L13.6 9.4Q17.4 5.4 25 5.2H41.4Q50.6 5.4 58.6 13.6L62.4 21.6" stroke-width="1.8"/>'
+  + `<path d="${SIDE_GLASS}" stroke-width="1.3"/>`
+  + '<path d="M35.6 8.6V21.4" stroke-width="2.4"/><path d="M1.6 21.8H63" stroke-width="1.5"/>'
+  + '<path d="M9 21.8Q8 26 10.4 29.6M36.4 21.8Q36 26 37.4 29.6" stroke-width="1.3"/>', TINT_BOX);
 
 // Wheel size: the overall diameter stays put while the rim grows and the sidewall thins.
 const sized = (rim, dashed = false) => svg(`<circle cx="16" cy="16" r="${((13.8 + rim) / 2).toFixed(2)}" stroke-width="${(13.8 - rim).toFixed(2)}" opacity=".85"/>`
@@ -108,12 +118,34 @@ const profileArt = {
   'livery.stripes': (profile) => vehicleTop(profile, 'stripes'),
   'livery.side': (profile) => vehicleSide(profile, { stripe: true }),
   'livery.roof': (profile) => vehicleTop(profile, 'roof'),
+  // Spoilers on the rear half of the chosen body style, so a hatchback shows its roof spoiler.
+  ...Object.fromEntries(['original', 'lip', 'ducktail', 'roof', 'wing']
+    .map((part) => [`spoiler.${part}`, (profile) => vehicleSpoiler(profile, part)])),
 };
 const profileCards = [];
 function updateProfileArt() {
   // The empty default shows sedan diagrams until the user picks a body style.
   const profile = bodyStyle.value || 'sedan';
   for (const { art, draw } of profileCards) art.innerHTML = draw(profile);
+  updateRearOptions();
+}
+
+// Options that only exist on one rear shape (a ducktail needs a trunk lid) hide on the other;
+// a hidden choice that was selected falls back to Original.
+function updateRearOptions() {
+  const rear = BODY_STYLES.find(({ id }) => id === bodyStyle.value)?.rear;
+  for (const category of categories) {
+    for (const option of category.options.filter((choice) => choice.rear)) {
+      const input = options.querySelector(`input[name="${category.id}"][value="${option.id}"]`);
+      if (!input) continue;
+      const fits = !rear || rear === option.rear;
+      input.closest('.choice').hidden = !fits;
+      if (!fits && input.checked) {
+        options.querySelector(`input[name="${category.id}"][value="original"]`).checked = true;
+        options.dispatchEvent(new Event('change'));
+      }
+    }
+  }
 }
 
 const icons = {
@@ -122,9 +154,9 @@ const icons = {
     + '<circle cx="18.6" cy="8.2" r="1.1" fill="#fff" stroke="none"/><path d="M24.6 18.4a9 9 0 0 1-6.8 7" stroke="#fff" stroke-width="1.2" opacity=".55"/>'),
   'finish.satin': sphere('full', softGlow()),
   'finish.matte': sphere('flat'),
-  'tint.original': glass(0, true),
-  'tint.light': glass(.45),
-  'tint.dark': glass(.82),
+  'tint.original': tintSide('#e7eef1', .55),
+  'tint.light': tintSide('#a3adb3', .35),
+  'tint.dark': tintSide('#30363b', 0),
   'wheels.original': wheel('<circle cx="16" cy="16" r="6.6" stroke-width="1.3" stroke-dasharray="2 2"/>'),
   'wheels.five-spoke': wheel(around(5, (a) => `<path d="M${polar(3, a - 22)}L${polar(10.4, a - 9)}L${polar(10.4, a + 9)}L${polar(3, a + 22)}z" fill="currentColor" stroke="none"/>`) + hub()),
   'wheels.ten-spoke': wheel(around(10, (a) => `<path d="M${polar(3, a)}L${polar(10.4, a)}" stroke-width="1.5"/>`) + hub()),
@@ -150,7 +182,7 @@ const icons = {
   'fitment.flush': wheelAlignment({ offset: 4, guides: true }),
   'fitment.wide': wheelAlignment({ offset: 8, guides: true })
 };
-const WIDE_ICONS = new Set(['livery', 'stance', 'camber', 'fitment']);
+const WIDE_ICONS = new Set(['livery', 'tint', 'stance', 'camber', 'fitment']);
 
 // The build sheet works like a garage menu: pick a group, then a part tab, and that part's
 // options appear below as cards. Every radio stays in the form, so hidden tabs still submit.
@@ -234,6 +266,17 @@ for (const category of categories) {
     choices.append(label);
   }
   field.append(legend, choices);
+  // A category toggle (the spoiler's Gloss black) sits under its choices as a checkbox.
+  if (category.toggle) {
+    const toggle = document.createElement('label');
+    toggle.className = 'choice-toggle';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.name = toggleName(category);
+    box.value = 'on';
+    toggle.append(box, category.toggle.label);
+    field.append(toggle);
+  }
   panel.append(field);
   panels.append(panel);
 }
@@ -263,10 +306,14 @@ tabBar.addEventListener('keydown', (event) => {
   showCategory(categories[(next + categories.length) % categories.length].id, true);
 });
 
+// A toggle reads as part of its category ("Roof · Gloss black"), never as a separate part.
 function fittedParts() {
   return categories.map((category) => {
     const value = build.elements[category.id].value;
-    return { category, option: category.options.find(({ id }) => id === value) };
+    const option = category.options.find(({ id }) => id === value);
+    const toggled = category.toggle && build.elements[toggleName(category)]?.checked;
+    if (!toggled) return { category, option };
+    return { category, option: { ...option, id: `${option.id}+${category.toggle.id}`, label: `${option.label} · ${category.toggle.label}` } };
   }).filter(({ option }) => option && option.id !== 'original');
 }
 
@@ -307,7 +354,7 @@ byId('copy-build').addEventListener('click', async (event) => {
 showCategory(activeCategory);
 
 function updateControls(message) {
-  const changes = options.querySelectorAll('input:checked:not([value="original"])').length;
+  const changes = fittedParts().length;
   byId('mod-count').textContent = `${changes} ${changes === 1 ? 'mod' : 'mods'}`;
   updateMenu();
   const busy = Boolean(rendering) || loadingPhoto;
@@ -346,34 +393,56 @@ function updateControls(message) {
 }
 
 let currentView = 'original';
-const viewExists = (view) => view === 'original' || resultUrls.has(view === 'compare' ? 'preview' : view);
+// Compare uses the last render opened (preview or final); with only one render, that one.
+let compareTarget = 'preview';
+const compareSource = () => [compareTarget, 'preview', 'sheet'].find((view) => resultUrls.has(view)) ?? null;
+const viewExists = (view) => view === 'original' || (view === 'compare' ? Boolean(compareSource()) : resultUrls.has(view));
+
+// Renders stay when the build changes; each remembers the build it was made with, so the
+// design bay can say when one shows an earlier build.
+const renderBuilds = new Map();
+// Read the checked parts directly: during a render they are disabled, and a disabled input is left
+// out of FormData, which would make a fresh render look outdated.
+const buildSignature = () => [...options.querySelectorAll('input:checked')].map(({ name, value }) => `${name}=${value}`).join('&')
+  + `|${bodyStyle.value}|${vehicleName.value.trim()}`;
+const outdated = (view) => renderBuilds.has(view) && renderBuilds.get(view) !== buildSignature();
+// Before any photo the sample image stays; afterwards the current view is redrawn with fresh labels.
+const refreshView = () => { if (sourceUrl) showView(currentView); };
 
 function showView(view) {
   currentView = view;
-  // Compare lays the original photo over the preview, split by a draggable handle.
-  const comparing = view === 'compare' && resultUrls.has('preview');
-  const result = resultUrls.get(comparing ? 'preview' : view);
+  if (view === 'preview' || view === 'sheet') compareTarget = view;
+  // Compare lays the original over the chosen render, split by a draggable handle. A final made
+  // from several photos is compared with its source sheet, which has the same layout.
+  const target = view === 'compare' ? compareSource() : null;
+  const comparing = Boolean(target);
+  const result = resultUrls.get(target ?? view);
   vehicle.src = result || sourceUrl;
   byId('before').hidden = !comparing;
   byId('compare').hidden = !comparing;
   byId('view-stamp').hidden = comparing;
-  if (comparing) byId('before').src = sourceUrl;
+  if (comparing) byId('before').src = target === 'sheet' && resultUrls.has('sources') ? resultUrls.get('sources') : sourceUrl;
   else byId('before').removeAttribute('src');
+  const earlier = (name) => (outdated(target ?? view) ? `${name} · earlier build` : name);
+  if (comparing) byId('compare').querySelector('.after-tag').textContent = earlier(target === 'sheet' ? 'Final' : 'Preview');
+  // Read by the dev page's Copy log, so a log never pairs a render with a build it was not made with.
+  byId('result-tools').dataset.outdated = ['preview', 'sheet'].filter(outdated).join(' ');
   // Download only what is on screen: a render, never the unedited photo or source sheet.
   const downloadable = Boolean(result) && view !== 'sources';
   byId('download').hidden = !downloadable;
   if (!downloadable) byId('download').removeAttribute('href');
   if (comparing) {
-    vehicle.alt = 'Studio preview of the customized client car, compared with the original photo';
+    vehicle.alt = target === 'sheet' ? 'Final studio render of the customized client car, compared with the original photos'
+      : 'Studio preview of the customized client car, compared with the original photo';
     byId('download').href = result;
-    byId('download').download = 'pitlane-concept.png';
+    byId('download').download = target === 'sheet' ? 'pitlane-studio-sheet.png' : 'pitlane-concept.png';
   } else if (view === 'sources') {
     vehicle.alt = 'Unedited source photos in the same layout as the final';
     byId('view-stamp').textContent = 'Source views';
   } else if (result) {
     const sheet = view === 'sheet';
     vehicle.alt = sheet ? 'Final studio render of the customized client car' : 'Studio preview of the customized client car';
-    byId('view-stamp').textContent = sheet ? 'Studio final' : 'AI concept';
+    byId('view-stamp').textContent = earlier(sheet ? 'Studio final' : 'AI concept');
     byId('download').href = result;
     byId('download').download = sheet ? 'pitlane-studio-sheet.png' : 'pitlane-concept.png';
   } else {
@@ -382,7 +451,7 @@ function showView(view) {
   }
   for (const button of viewButtons) {
     const target = button.dataset.view;
-    button.hidden = target !== 'original' && !resultUrls.has(target === 'compare' ? 'preview' : target);
+    button.hidden = !viewExists(target);
     button.setAttribute('aria-pressed', String(target === view));
   }
 }
@@ -395,6 +464,7 @@ function clearRenders(views = resultUrls.keys()) {
     const url = resultUrls.get(view);
     if (url) URL.revokeObjectURL(url);
     resultUrls.delete(view);
+    renderBuilds.delete(view);
   }
   byId('result-tools').hidden = !resultUrls.size;
   byId('download').removeAttribute('href');
@@ -454,7 +524,7 @@ function selectPhotos() {
   byId('photo-name').textContent = photos.length > 1 ? `${photos.length} client photos` : photo?.name ?? 'Client car photos';
   byId('photo-detail').textContent = photo
     ? `${photos.length > 1 ? `Preview photo: ${photo.name} · ` : ''}${photoSizes.get(photo)}`
-    : 'JPG, PNG or WebP · up to 8 MB each · up to 4 photos. Whole car in frame, wheels visible.';
+    : 'JPG, PNG or WebP · up to 8 MB each · up to 4 photos of the same car. Whole car in frame, wheels visible.';
   // Loading is the first step; once photos are in, rendering is the main action, so replacing them steps back.
   const loadLabel = byId('load-label');
   loadLabel.textContent = photos.length ? 'Replace photos' : 'Load photos';
@@ -722,7 +792,7 @@ vehicleName.maxLength = MAX_VEHICLE_NAME;
 for (const control of [bodyStyle, vehicleName]) {
   control.addEventListener('change', () => {
     if (control === bodyStyle) bodyTouched = true;
-    clearRenders(['preview', 'sheet']);
+    refreshView();
     updateControls();
   });
 }
@@ -777,7 +847,7 @@ async function detectVehicle() {
     } else {
       vehicleName.value = result.vehicle.slice(0, MAX_VEHICLE_NAME);
       vehicleDetected = true;
-      clearRenders(['preview', 'sheet']);
+      refreshView();
       const percent = Math.round(confidence * 100);
       help.textContent = `${result.vehicle}${result.model ? '' : ' (make only)'} · ${percent}% confidence. Check the make and model before rendering.`;
     }
@@ -815,7 +885,7 @@ function showVehicleSuggestions(result) {
       const help = byId('vehicle-help');
       help.classList.remove('error');
       help.textContent = `${label} selected. Check the make and model before rendering.`;
-      clearRenders(['preview', 'sheet']);
+      refreshView();
       updateControls();
     });
     return button;
@@ -830,8 +900,8 @@ vehicleName.addEventListener('input', () => {
 });
 
 options.addEventListener('change', () => {
-  // The source sheet does not depend on the parts, so it stays available.
-  clearRenders(['preview', 'sheet']);
+  // Renders stay on screen after a part change; the stamp says when one shows an earlier build.
+  refreshView();
   updateControls();
 });
 for (const button of viewButtons) button.addEventListener('click', () => showView(button.dataset.view));
@@ -874,6 +944,7 @@ build.addEventListener('submit', async (event) => {
   request.set('output', output);
   request.set('body', bodyStyle.value);
   request.set('vehicle', vehicleName.value);
+  const signature = buildSignature();
   rendering = output;
   updateControls(output === 'sheet' ? 'Creating your final studio image…' : 'Creating your studio preview…');
   let message;
@@ -905,6 +976,7 @@ build.addEventListener('submit', async (event) => {
     const previous = resultUrls.get(output);
     if (previous) URL.revokeObjectURL(previous);
     resultUrls.set(output, URL.createObjectURL(blob));
+    renderBuilds.set(output, signature);
     if (layout) {
       const previousLayout = resultUrls.get('sources');
       if (previousLayout) URL.revokeObjectURL(previousLayout);

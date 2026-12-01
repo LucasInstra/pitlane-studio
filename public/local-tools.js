@@ -27,6 +27,7 @@ function applyBuild(build, name) {
   const options = byId('options');
   // Every part back to Original, then the build on top.
   for (const input of options.querySelectorAll('input[type=radio][value=original]')) input.checked = true;
+  for (const box of options.querySelectorAll('input[type=checkbox]')) box.checked = false;
   for (const [category, value] of Object.entries(build)) {
     if (value === 'original') continue;
     const input = options.querySelector(`input[name="${category}"][value="${value}"]`);
@@ -59,6 +60,7 @@ function currentBuild() {
     const value = form.elements[id]?.value;
     if (value && value !== 'original') build[id] = value;
   }
+  for (const box of form.querySelectorAll('#options input[type=checkbox]:checked')) build[box.name] = box.value;
   return build;
 }
 
@@ -141,12 +143,16 @@ function pickViews() {
 }
 
 const RENDER_LABELS = { preview: 'PREVIEW', sheet: 'FINAL' };
+// The design bay lists the renders made with a build that has since changed.
+const earlierBuild = (view) => (byId('result-tools')?.dataset.outdated ?? '').split(' ').includes(view);
 
 function buildText(renders) {
   const form = byId('build');
   const parts = categories
     .map((category) => {
       const option = category.options.find(({ id }) => id === form.elements[category.id]?.value);
+      const toggled = category.toggle && form.elements[`${category.id}-${category.toggle.id}`]?.checked;
+      if (toggled) return `${category.label}: ${option?.label ?? 'Original'} · ${category.toggle.label}`;
       return option && option.id !== 'original' ? `${category.label}: ${option.label}` : null;
     })
     .filter(Boolean);
@@ -162,6 +168,7 @@ function buildText(renders) {
   ];
   const panelPlan = byId('panel-plan');
   if (panelPlan && !panelPlan.hidden && panelPlan.textContent) lines.push(panelPlan.textContent);
+  if (renders.some(earlierBuild)) lines.push('Renders marked EARLIER BUILD were made before the build below was changed.');
   lines.push('', 'Build:', ...(parts.length ? parts.map((line) => `- ${line}`) : ['- (stock)']));
   return lines.join('\n');
 }
@@ -219,7 +226,7 @@ function copyLog(event) {
   const text = buildText(renders);
   const panels = [
     { label: 'ORIGINAL', src: imageOf(original) },
-    ...renders.map((view) => ({ label: RENDER_LABELS[view], src: imageOf(view) }))
+    ...renders.map((view) => ({ label: `${RENDER_LABELS[view]}${earlierBuild(view) ? ' · EARLIER BUILD' : ''}`, src: imageOf(view) }))
   ];
   const png = composeLog(panels, text);
   // The clipboard write starts inside the click, with promises, so the browser keeps the permission.

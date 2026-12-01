@@ -10,6 +10,8 @@ import { after, before, test } from 'node:test';
 import sharp from 'sharp';
 import { categories, groups, MAX_PHOTO_BYTES } from '../public/catalog.js';
 
+const KEEP_TINT = 'Keep the window tint exactly as photographed.';
+
 let server;
 let url;
 let finalInstructions;
@@ -130,7 +132,8 @@ test('every build-sheet option has prompt wording and every part sits in a menu 
 });
 
 test('a build with several new parts sends each part’s wording once', async () => {
-  const parts = { paint: 'original', rim: 'bronze', calipers: 'red', spoiler: 'wing', tint: 'dark', camber: 'aggressive' };
+  // A sedan, so the wing has one wording (an unknown body style sends trunk and tailgate wording).
+  const parts = { body: 'sedan', paint: 'original', rim: 'bronze', calipers: 'red', spoiler: 'wing', tint: 'dark', camber: 'aggressive' };
   const { edit: { prompt } } = await captureRender([['photo', 'red']], 'preview', [], parts);
   for (const phrase of ['satin bronze', 'gloss red', 'GT wing', 'deep limousine film', 'about 4 degrees']) {
     assert.equal(prompt.split(phrase).length - 1, 1, `expected “${phrase}” once`);
@@ -144,7 +147,7 @@ test('a build with several new parts sends each part’s wording once', async ()
 
 test('a wheel design and its size travel as one instruction, and the original size is stated explicitly', async () => {
   const prompt = async (fields) => (await captureRender([['photo', 'red']], 'preview', [], { paint: 'original', ...fields })).edit.prompt;
-  const numbered = (text) => text.match(/^\d+\. .*$/gm);
+  const numbered = (text) => text.match(/^\d+\. .*$/gm).filter((line) => !line.includes(KEEP_TINT));
 
   // New design, original size: one instruction that pins the photographed size.
   const designOnly = await prompt({ wheels: 'mesh' });
@@ -163,7 +166,7 @@ test('a wheel design and its size travel as one instruction, and the original si
 
   // Design, size and finish: design and size merge, the finish stays its own change, and the count follows.
   const full = await prompt({ wheels: 'five-spoke', size: 'plus2', rim: 'white' });
-  assert.ok(full.includes('Apply every numbered change below (2 in total)'));
+  assert.ok(full.includes('Apply every numbered change below (3 in total)'), 'design and size, finish, and the kept tint');
   assert.deepEqual(numbered(full).map((line) => line.slice(0, 3)), ['1. ', '2. ']);
   assert.ok(numbered(full)[0].includes('new forged five-spoke design') && numbered(full)[0].includes('a rim two inches larger'));
   assert.ok(!full.includes('Keep the photographed wheel design'), 'a new design is not overridden by the keep-design wording');
@@ -211,13 +214,74 @@ test('a GT wing is a numbered change that shows from the front too', async () =>
   assert.ok(!/\bwing\b/i.test(lip), 'a lip spoiler build never reads the word wing');
 });
 
+test('spoilers follow the rear shape: trunk lid, tailgate, or both when the body style is unknown', async () => {
+  const prompt = async (fields) => (await captureRender([['photo', 'red']], 'preview', [], { paint: 'original', tint: 'dark', ...fields })).edit.prompt;
+  const wingLine = (text) => text.match(/^\d+\. .*$/gm).find((line) => line.includes('GT wing'));
+  // Hatchback: no GT wing on uprights.
+  assert.equal(await failure(await render([['photo', 'red']], 'preview', [], { body: 'hatchback', spoiler: 'wing' })),
+    '400 GT wing does not fit this body style. Choose another rear spoiler.');
+  // Sedan: the trunk-lid wing only.
+  const sedan = wingLine(await prompt({ body: 'sedan', spoiler: 'wing' }));
+  assert.ok(sedan.includes('bolted to the trunk lid'));
+  assert.ok(!sedan.includes('tailgate'), 'the tailgate wording is not sent for a sedan');
+  // Unknown body style: both, so the model reads the rear from the photos.
+  const unknown = wingLine(await prompt({ spoiler: 'wing' }));
+  assert.ok(unknown.includes('bolted to the trunk lid') && unknown.includes('If the car has a tailgate that carries the rear glass instead of a trunk lid: A GT wing on uprights does not suit a tailgate, so fit this instead: Replace the roof spoiler at the top of the tailgate with an aggressive raked roof spoiler'));
+  // Lip and roof spoiler have tailgate wording too; a ducktail does not fit a tailgate.
+  // On a tailgate the lip and roof spoiler are visible changes next to a factory roof spoiler.
+  const lip = await prompt({ body: 'suv', spoiler: 'lip' });
+  assert.ok(lip.includes('Replace the roof spoiler at the top of the tailgate with a larger sport roof spoiler in body color'));
+  assert.ok(lip.includes('reaching 15 to 20 cm further back over the rear glass'));
+  assert.ok(lip.includes('the change must be obvious next to the photograph'));
+  // The roof spoiler is the aggressive step, still fixed to the roof edge.
+  const roof = await prompt({ body: 'hatchback', spoiler: 'roof' });
+  assert.ok(roof.includes('an aggressive raked roof spoiler in body color'));
+  assert.ok(roof.includes('the blade tilts clearly upward toward the back, at about 20 degrees'), 'the profile, not the size, sets it apart from the lip');
+  assert.ok(roof.includes('no side plates, fins or pieces hanging down beside the rear glass'), 'nothing hangs down beside the glass');
+  assert.ok(roof.includes('never raised on uprights or stilts, never wider than the roof'));
+  assert.equal(await failure(await render([['photo', 'red']], 'preview', [], { body: 'hatchback', spoiler: 'ducktail' })),
+    '400 Ducktail does not fit this body style. Choose another rear spoiler.');
+  assert.ok((await prompt({ body: 'sedan', spoiler: 'ducktail' })).includes('ducktail spoiler molded into the trunk lid'));
+});
+
+test('the Gloss black checkbox colors a new spoiler or the factory one and overrides the spoiler wording', async () => {
+  const prompt = async (fields) => (await captureRender([['photo', 'red']], 'preview', [], { paint: 'original', tint: 'dark', ...fields })).edit.prompt;
+  const black = await prompt({ body: 'hatchback', spoiler: 'roof', 'spoiler-black': 'on' });
+  const numbered = black.match(/^\d+\. .*$/gm);
+  assert.ok(numbered.some((line) => line.includes('an aggressive raked roof spoiler in body color')), 'the spoiler shape still travels');
+  assert.ok(numbered.some((line) => line.startsWith('3. Make the rear spoiler gloss black')), 'the color comes right after the spoiler');
+  assert.ok(black.includes('overrides any other color given for it, including body-color or carbon parts'));
+  assert.ok(black.includes('no black strip, rail or trim is added along the roof'), 'the black stays on the spoiler');
+  // On its own it blacks out the factory spoiler; unchecked it sends nothing.
+  const factory = await prompt({ 'spoiler-black': 'on' });
+  assert.ok(factory.includes('Make the rear spoiler gloss black: the new spoiler if one is fitted, otherwise the photographed roof or trunk spoiler'));
+  assert.ok(factory.includes('If the car has no rear spoiler and none is fitted, change nothing.'));
+  assert.ok(!(await prompt({ spoiler: 'lip' })).includes('Make the rear spoiler gloss black'), 'unchecked, the spoiler keeps its own color');
+});
+
+test('a tint left on Original becomes a numbered change that keeps the photographed film', async () => {
+  const prompt = async (fields) => (await captureRender([['photo', 'red']], 'preview', [], { paint: 'original', ...fields })).edit.prompt;
+  const kept = await prompt({ stance: 'street' });
+  const numbered = kept.match(/^\d+\. .*$/gm);
+  assert.equal(numbered.length, 2);
+  assert.ok(numbered[1].startsWith(`2. ${KEEP_TINT}`), 'the kept tint comes after the selected changes');
+  assert.ok(numbered[1].includes('the result shows the same dark film that hides them, even in the bright studio light'));
+  assert.ok(numbered[1].includes('never make the front door windows lighter than the rest'));
+  assert.ok(kept.includes('Apply every numbered change below (2 in total)'));
+  // A chosen tint replaces it.
+  const dark = await prompt({ stance: 'street', tint: 'dark' });
+  assert.ok(!dark.includes(KEEP_TINT), 'a selected tint is never mixed with the keep wording');
+  assert.ok(dark.includes('deep limousine film'));
+});
+
 test('rear-only parts are optional and anchored to the rear bumper, never forced onto a front view', async () => {
   const prompt = async (fields) => (await captureRender([['photo', 'red']], 'preview', [], fields)).edit.prompt;
   const mixed = await prompt({ exhaust: 'dual', diffuser: 'race' });
   const numbered = mixed.match(/^\d+\. .*$/gm);
-  assert.deepEqual(numbered.length, 1, 'only the body color is a required, numbered change');
+  assert.deepEqual(numbered.length, 2, 'only the body color and the kept tint are required, numbered changes');
   assert.ok(numbered[0].startsWith('1. Repaint the car in'));
-  assert.ok(mixed.includes('Apply every numbered change below (1 in total)'));
+  assert.ok(numbered[1].startsWith(`2. ${KEEP_TINT}`));
+  assert.ok(mixed.includes('Apply every numbered change below (2 in total)'));
   assert.ok(mixed.includes('Only if no image shows the rear bumper, leave them out entirely'));
   // Every view that shows the rear bumper, a rear three-quarter included, gets the same parts.
   assert.ok(mixed.includes('including a rear three-quarter view, they are required and appear identical in every such view'));
@@ -227,8 +291,8 @@ test('rear-only parts are optional and anchored to the rear bumper, never forced
   assert.ok(mixed.indexOf('Rear-only') < mixed.indexOf('Before finishing'), 'the optional block comes before the checklist');
   // A build of rear parts only still renders, without an empty numbered list.
   const rearOnly = await prompt({ paint: 'original', exhaust: 'quad' });
-  assert.equal(rearOnly.match(/^\d+\. /gm), null);
-  assert.ok(!rearOnly.includes('Apply every numbered change'));
+  assert.deepEqual(rearOnly.match(/^\d+\. .*$/gm).map((line) => line.slice(0, 40)), [`1. ${KEEP_TINT}`.slice(0, 40)], 'only the kept tint is numbered');
+  assert.ok(!rearOnly.includes('- Keep the window tint'), 'the kept tint is not in the optional block');
   assert.ok(rearOnly.includes('Fit four round polished stainless tips there'));
 });
 

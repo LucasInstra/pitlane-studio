@@ -205,10 +205,15 @@ async function buildPrompt(form, output, viewCount, plan, catalog, hasDesignDraw
   // shows the rear, a required part gets placed somewhere visible, such as a front fog light.
   const edits = [];
   const rearEdits = [];
+  const style = catalog.BODY_STYLES.find(({ id }) => id === (form.get('body') || 'auto'));
   for (const category of catalog.categories) {
     const option = category.options.find(({ id }) => id === form.get(category.id));
     if (!option) throw new RequestError(400, `Choose a valid ${category.label.toLowerCase()}.`);
+    if (option.rear && style?.rear && option.rear !== style.rear) {
+      throw new RequestError(400, `${option.label} does not fit this body style. Choose another ${category.label.toLowerCase()}.`);
+    }
     if (option.id !== 'original') (category.rearOnly ? rearEdits : edits).push(`${category.id}.${option.id}`);
+    if (category.toggle && form.get(`${category.id}-${category.toggle.id}`) === 'on') edits.push(`${category.id}.${category.toggle.id}`);
   }
   if (!edits.length && !rearEdits.length) throw new RequestError(400, 'Choose at least one change to render.');
   if (hasDesignDrawing && !edits.some((heading) => heading.startsWith('wheels.'))) {
@@ -237,7 +242,20 @@ async function buildPrompt(form, output, viewCount, plan, catalog, hasDesignDraw
       .replaceAll('{{panel_list}}', plan ? describePanels(plan) : '').replaceAll('{{vehicle}}', vehicle);
   };
   // Numbered changes are easier for the model to apply and check one by one than a run of paragraphs.
-  const grouped = groupWheelChanges(edits, text, hasDesignDrawing);
+  // A spoiler mounts on a trunk lid or at the top of a tailgate. With the body style known, the
+  // matching wording goes alone; without it, the model reads the rear shape from the photos.
+  const rear = style?.rear;
+  const partText = (heading) => {
+    const tailgate = `${heading}.tailgate`;
+    if (!sections.has(tailgate)) return text(heading);
+    if (rear === 'tailgate') return text(tailgate);
+    if (rear === 'trunk') return text(heading);
+    return `${text(heading)} If the car has a tailgate that carries the rear glass instead of a trunk lid: ${text(tailgate)}`;
+  };
+  const grouped = groupWheelChanges(edits, partText, hasDesignDrawing);
+  // With the tint left on Original, keeping the photographed film is a numbered item too: as shared
+  // prose the model lightened dark factory film under the bright studio light.
+  if (form.get('tint') === 'original') grouped.push(text('tint.keep'));
   changeCount = grouped.length;
   const required = grouped.length
     ? [text('Selected changes'), grouped.map((change, index) => `${index + 1}. ${change}`).join('\n')]
