@@ -1,5 +1,6 @@
 // Both the garage menu and the image-edit prompt use these choices.
-export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+// 8 MB as shown in the design bay and in error messages.
+export const MAX_PHOTO_BYTES = 8_000_000;
 export const MAX_REFERENCE_PHOTOS = 3;
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const FINAL_FRAME = { width: 1920, height: 1080, background: '#e6e6e6' };

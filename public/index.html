@@ -52,10 +52,10 @@
         <!-- Right under the image it controls, so switching views never needs a scroll. -->
         <div class="result-tools" id="result-tools" hidden>
           <div class="view-switch" role="group" aria-label="Compare photos">
-            <button type="button" id="original-view" data-view="original" aria-pressed="true">Original</button>
+            <button type="button" data-view="original" aria-pressed="true">Original</button>
             <button type="button" data-view="compare" aria-pressed="false" hidden>Compare</button>
             <button type="button" data-view="sources" aria-pressed="false" hidden>Source views</button>
-            <button type="button" id="concept-view" data-view="preview" aria-pressed="false" hidden>Preview</button>
+            <button type="button" data-view="preview" aria-pressed="false" hidden>Preview</button>
             <button type="button" data-view="sheet" aria-pressed="false" hidden>Final</button>
           </div>
           <a id="download" class="download" download="pitlane-concept.png">Download PNG ↓</a>
@@ -77,7 +77,7 @@
         <!-- Shown with two or more photos: the final uses the client's photos, or a 2×2 sheet where the model draws the missing angles. -->
         <fieldset class="final-views" id="final-views" hidden>
           <legend>Final</legend>
-          <div class="plan-options" role="radiogroup" aria-label="Final">
+          <div class="plan-options" role="radiogroup" aria-label="Photos in the final">
             <label><input type="radio" name="plan" value="photos" checked>Your photos</label>
             <label><input type="radio" name="plan" value="four">Four views</label>
           </div>
@@ -101,7 +101,7 @@
               <button type="submit" id="render" value="preview" disabled><span id="render-label">Render preview</span><span aria-hidden="true">↗</span></button>
               <button type="submit" id="render-sheet" value="sheet" disabled><span id="sheet-label">Render final</span><span aria-hidden="true">↗</span></button>
             </div>
-            <p class="help" id="layout-help">One photo gives one photographed view. Finals are 16:9 landscape PNGs.</p>
+            <p class="help" id="layout-help"></p>
             <p class="help" id="render-help" role="status">Checking render engine…</p>
           </div>
         </form>

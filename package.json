@@ -7,7 +7,7 @@
   "engines": { "node": ">=22.9.0" },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
-    "test": "node --test test/photographed-views.test.js"
+    "test": "node --test test/photographed-views.test.js test/views.test.js"
   },
   "dependencies": {
     "sharp": "0.35.6"

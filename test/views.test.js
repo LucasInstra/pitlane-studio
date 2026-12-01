@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { FINAL_FRAME } from '../public/catalog.js';
+import { assignDefaultAngles, buildViewPlan, guessAngle, layoutCells } from '../public/views.js';
+
+const photo = (name) => ({ name });
+
+test('an angle is guessed from the file name, in Portuguese or English', () => {
+  assert.equal(guessAngle('traseira.jpg'), 'rear34');
+  assert.equal(guessAngle('IMG_rear-left.png'), 'rear34');
+  assert.equal(guessAngle('foto trás.jpg'), 'rear34');
+  assert.equal(guessAngle('frente.jpg'), 'front34');
+  assert.equal(guessAngle('lateral direita.webp'), 'side');
+  assert.equal(guessAngle('IMG_4031.jpg'), undefined);
+});
+
+test('default angles follow the names first and never repeat', () => {
+  const files = [photo('IMG_1.jpg'), photo('traseira.jpg'), photo('IMG_2.jpg')];
+  const choices = new Map();
+  assignDefaultAngles(files, choices);
+  assert.deepEqual(files.map((file) => choices.get(file)), ['front34', 'rear34', 'side']);
+  // A choice the studio already made is kept.
+  const kept = new Map([[files[0], 'side']]);
+  assignDefaultAngles(files, kept);
+  assert.equal(kept.get(files[0]), 'side');
+  assert.equal(new Set(kept.values()).size, 3);
+});
+
+test('a four-view plan places photos at their angles and generates each missing angle once', () => {
+  const rear = photo('traseira.jpg');
+  const front = photo('frente.jpg');
+  const plan = buildViewPlan([rear, front], new Map());
+  assert.deepEqual(plan.panels.map(({ kind, angle }) => `${kind}:${angle.id}`), ['photo:front34', 'generate:side', 'photo:rear34', 'generate:front']);
+  assert.equal(plan.panels.find(({ angle }) => angle.id === 'rear34').file, rear);
+});
+
+test('a four-view plan does not apply to one photo or four, and rejects a repeated angle', () => {
+  assert.equal(buildViewPlan([photo('a.jpg')], new Map()), null);
+  assert.equal(buildViewPlan(['a', 'b', 'c', 'd'].map(photo), new Map()), null);
+  const files = [photo('a.jpg'), photo('b.jpg')];
+  assert.deepEqual(buildViewPlan(files, new Map([[files[0], 'side'], [files[1], 'side']])), { error: 'Give each photo a different angle.' });
+});
+
+test('sheet tiles are 16:9, inside the frame and never overlapping', () => {
+  const { width, height } = FINAL_FRAME;
+  for (const count of [1, 2, 3, 4]) {
+    const cells = layoutCells(count, width, height, 4);
+    assert.equal(cells.length, count);
+    for (const { x, y, w, h } of cells) {
+      assert.ok(Math.abs(w / h - 16 / 9) < 1e-9, `${count} photos: 16:9 tile`);
+      assert.ok(x >= 0 && y >= 0 && x + w <= width + 1e-9 && y + h <= height + 1e-9, `${count} photos: inside the frame`);
+    }
+    for (const [i, a] of cells.entries()) {
+      for (const b of cells.slice(i + 1)) {
+        assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${count} photos: no overlap`);
+      }
+    }
+  }
+});

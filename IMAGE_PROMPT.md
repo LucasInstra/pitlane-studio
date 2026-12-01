@@ -10,9 +10,9 @@ Trace the photographed silhouette and panel boundaries. In any visible rear, ret
 
 Add nothing the photographs do not show. Every part in the result must be visible in a photograph or be asked for by a numbered change: never add an antenna, roof rails, lamps, badges, a spoiler, trim, stickers or accessories, and never reveal more of the car than the photograph shows, so a lamp, panel or corner that is out of frame or hidden in the photograph stays out of frame or hidden. The only exception is an empty panel that a four-view sheet explicitly asks you to draw.
 
-Keep the car's real-world proportions exactly: overall length to height, wheelbase, front and rear overhangs, hood and roof length, roof height and window depth, wheel diameter relative to body height, and track width. Never shorten, shrink, stretch, round off or exaggerate the body; it must never look like a toy, a scale model or a cartoon. Render with a natural, slightly long camera lens, never a wide-angle lens that bulges the nearest corner.
+Keep the car's real-world proportions exactly: overall length to height, wheelbase, front and rear overhangs, hood and roof length, roof height and window depth, wheel diameter relative to body height, and track width. Never shorten, shrink, stretch, round off or exaggerate the body; it must never look like a toy, a scale model or a cartoon. Keep the photographed perspective and never exaggerate its lens distortion; in a panel you are asked to draw, use a natural, slightly long lens, never a wide-angle lens that bulges the nearest corner.
 
-Render small details with photographic sharpness. Wheels: perfectly round rims that follow the photographed perspective, the same spoke count and spoke shape on every wheel, crisp spoke edges and machined faces, visible lug nuts and valve stem where the angle shows them, a defined rim lip, and tires with a crisp sidewall and tread edge, never melted, smeared or warped. Wheel center caps show the car's own brand logo from the photographs, small, round, centered and sharp; never another brand's logo and never a distorted one. Badges and emblems on the grille, tailgate, fenders and doors keep their exact photographed shape, size, position and finish; chrome and black lettering stays clean and evenly spaced. Where a badge is too small to read in the photographs, keep it as the same simple shape instead of inventing letters.
+Render small details with photographic sharpness. Wheels: perfectly round rims that follow the photographed perspective, the same spoke count and spoke shape on every wheel, crisp spoke edges and machined faces, visible lug nuts and valve stem where the angle shows them, a defined rim lip, and tires with a crisp sidewall and tread edge, never melted, smeared or warped. On wheels kept from the photographs, the center caps show the car's own brand logo exactly as photographed, small, round, centered and sharp. New wheels get a plain center cap or the car's own brand logo; never another brand's logo and never a distorted one. Badges and emblems on the grille, tailgate, fenders and doors keep their exact photographed shape, size, position and finish; chrome and black lettering stays clean and evenly spaced. Where a badge is too small to read in the photographs, keep it as the same simple shape instead of inventing letters.
 
 {{vehicle}}
 
@@ -28,7 +28,7 @@ Edit the first image in place and deliver one landscape 16:9 PNG: a 2×2 sheet w
 
 {{panel_list}}
 
-Photographed panels keep their real angle and framing. Empty panels are the only place where an angle is added: render each one at its requested angle, at the same scale and camera height as the photographed panels, so the four panels read as one photo shoot of one car. Take every hidden detail from the photographs: same generation, trim, lamps, badges, glass and proportions. Where a side was never photographed, keep it plain and consistent instead of inventing distinctive features. Never repeat an angle across panels and never mirror a photographed panel to fill another. Apply the same build and studio lighting in every panel, and never enlarge, stretch or widen the lens on the car to fill a panel. No captions, graphics, or text overlays.
+Photographed panels keep their real angle and framing. Empty panels are the only place where an angle is added: render each one at its requested angle, at the same scale and camera height as the photographed panels, so the four panels read as one photo shoot of one car. Take every hidden detail from the photographs: same generation, trim, lamps, badges, glass and proportions. Where a side was never photographed, keep its original details plain and consistent instead of inventing distinctive features; the numbered changes still apply there. Never repeat an angle across panels and never mirror a photographed panel to fill another. Apply the same build and studio lighting in every panel: every numbered change that would be visible at a panel's angle appears in that panel, whether it is photographed or drawn, so a drawn rear panel shows the requested diffuser, exhaust tips and spoiler, and never enlarge, stretch or widen the lens on the car to fill a panel. No captions, graphics, or text overlays.
 
 ## Preview
 
@@ -36,7 +36,7 @@ Deliver one studio photograph from the first photo's exact viewing angle. Keep t
 
 ## Checklist
 
-Before finishing, check that every wheel is round, sharp and has the same design and spoke count in every view, and that every badge and center cap matches the photographs. Then check the result against each numbered change. Every change on a part inside the photographed frame must be clearly visible, including small ones such as wheel color, roof color, window tint and caliper color. A change on a part that no panel shows stays out of the image; never rotate the car or add an angle beyond the panels requested to show it.
+Before finishing, check that every wheel is round, sharp and has the same design and spoke count in every view, and that every badge and center cap matches the photographs. Then check the result against each numbered change. Every change on a part inside the photographed frame or inside a panel you are asked to draw must be clearly visible, including small ones such as wheel color, roof color, window tint and caliper color. A change on a part that no panel shows stays out of the image; never rotate the car or add an angle beyond the panels requested to show it.
 
 ## Selected changes
 
@@ -208,11 +208,11 @@ Add thin carbon-fiber blades below the sills between the wheel arches.
 
 ### diffuser.street
 
-Add a subtle black rear diffuser to the lower rear bumper, where it is visible.
+Add a subtle black rear diffuser to the lower rear bumper wherever it is visible, in a photograph or in a panel you are asked to draw.
 
 ### diffuser.race
 
-Add a large carbon-fiber race diffuser with tall vertical fins to the lower rear bumper, where it is visible.
+Add a large carbon-fiber race diffuser with tall vertical fins to the lower rear bumper wherever it is visible, in a photograph or in a panel you are asked to draw.
 
 ### spoiler.lip
 
@@ -280,12 +280,12 @@ Widen the track with wheel spacers so the wheels sit slightly outboard of the fe
 
 ### exhaust.dual
 
-Where the exhaust outlets are visible, fit two large round polished stainless tips. If no outlet is visible in the photo, make no exhaust change.
+Where the exhaust outlets are visible, fit two large round polished stainless tips. If no outlet is visible in any photograph or panel you are asked to draw, make no exhaust change.
 
 ### exhaust.quad
 
-Where the exhaust outlets are visible, fit four round polished stainless tips, two per side. If no outlet is visible in the photo, make no exhaust change.
+Where the exhaust outlets are visible, fit four round polished stainless tips, two per side. If no outlet is visible in any photograph or panel you are asked to draw, make no exhaust change.
 
 ### exhaust.titanium
 
-Where the exhaust outlets are visible, fit round burnt-titanium tips with a blue-to-gold heat tint. If no outlet is visible in the photo, make no exhaust change.
+Where the exhaust outlets are visible, fit round burnt-titanium tips with a blue-to-gold heat tint. If no outlet is visible in any photograph or panel you are asked to draw, make no exhaust change.
