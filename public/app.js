@@ -316,3 +316,17 @@ try {
   engineMessage = 'Render engine offline. Restart the studio and refresh.';
 }
 updateControls();
+
+const themeToggle = byId('theme-toggle');
+function showTheme() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  themeToggle.setAttribute('aria-pressed', String(dark));
+  themeToggle.textContent = dark ? 'Light mode' : 'Dark mode';
+}
+themeToggle.addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('pitlane-theme', theme); } catch {}
+  showTheme();
+});
+showTheme();
