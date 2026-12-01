@@ -18,7 +18,9 @@ globalThis.fetch = async (url, { body, headers } = {}) => {
     const request = JSON.parse(body);
     process.send({ decision: request, decisionHeaders: headers });
     let answers;
-    if (request.questions.model) {
+    if (request.questions.same_model && !request.questions.make) {
+      answers = { same_model: { type: 'noul', noul: 0.2 } };
+    } else if (request.questions.model) {
       const chosen = optionKey(request.questions.model.criteria, 'RX-7');
       const runnerUp = optionKey(request.questions.model.criteria, 'MX-5');
       answers = {
@@ -35,6 +37,7 @@ globalThis.fetch = async (url, { body, headers } = {}) => {
         make: { type: 'choice', choice: optionKey(request.questions.make.criteria, 'Mazda'), confidence: 1, probabilities: {} },
         body: { type: 'choice', choice: 'coupe', confidence: 0.82, probabilities: {} }
       };
+      if (request.questions.same_model) answers.same_model = { type: 'noul', noul: 0.2 };
     }
     return Response.json({ model: 'jev-1.14', answers });
   }

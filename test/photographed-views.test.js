@@ -405,9 +405,10 @@ test('Jev reads the car from the preview photo and answers make, model and body 
     assert.equal(result.confidence, 0.86);
     assert.deepEqual(result.alternatives, [{ label: 'MX-5', probability: 0.14 }]);
     assert.equal(result.catalog, 'FIPE');
+    assert.ok(result.options.includes('RX-7'), 'the detected make families are offered for a correction');
     await until(() => messages.length === 2);
     const [first, second] = messages;
-    const reference = first.decision.state.photo;
+    const reference = first.decision.state.photos[0];
     const asset = first.decision.assets[reference];
     assert.equal(asset.format, 'jpg');
     assert.equal(first.decisionHeaders['TypeSafe-Danger-Zone-Images'], 'true');
@@ -434,6 +435,27 @@ test('vehicle recognition needs a car photo and stays inside the studio', async 
   const status = await (await fetch(new URL('/api/status', url))).json();
   assert.equal(status.vehicleRecognition, true, 'a configured decision model shows the detect button');
   assert.equal(status.vehicleModel, 'jev-1.14');
+});
+
+test('the photo check flags a set with different cars', async () => {
+  const form = new FormData();
+  form.set('photo', new Blob([await png('red')], { type: 'image/png' }), 'front.png');
+  form.append('photo', new Blob([await png('blue')], { type: 'image/png' }), 'side.png');
+  form.set('check', 'photos');
+  const response = await fetch(new URL('/api/identify-vehicle', url), { method: 'POST', body: form });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { sameModel: 0.2 });
+});
+
+test('a multi-photo identify reports whether the photos show the same car', async () => {
+  const form = new FormData();
+  form.set('photo', new Blob([await png('red')], { type: 'image/png' }), 'front.png');
+  form.append('photo', new Blob([await png('blue')], { type: 'image/png' }), 'side.png');
+  const response = await fetch(new URL('/api/identify-vehicle', url), { method: 'POST', body: form });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.sameModel, 0.2);
+  assert.equal(result.vehicle, 'Mazda RX-7');
 });
 
 test('the studio only answers its own address and origin', async () => {

@@ -376,14 +376,18 @@ async function decisionJpeg(file) {
   return prepared.data;
 }
 
-// One System One request: the photo as an asset, typed questions, typed answers back. Images are an
+// One System One request: the photos as assets, typed questions, typed answers back. Images are an
 // early feature upstream, so the danger-zone header is required on every request that carries one.
-async function decide(state, questions, jpeg) {
-  const reference = randomUUID();
+async function decide(stateFor, questions, jpegs) {
+  const references = jpegs.map(() => randomUUID());
+  const assets = {};
+  jpegs.forEach((jpeg, index) => {
+    assets[references[index]] = { type: 'image', format: 'jpg', data_base64: jpeg.toString('base64') };
+  });
   const body = {
     model: decisionModel,
-    state: { ...state, photo: reference },
-    assets: { [reference]: { type: 'image', format: 'jpg', data_base64: jpeg.toString('base64') } },
+    state: stateFor(references),
+    assets,
     questions
   };
   let response;
@@ -425,6 +429,10 @@ async function decide(state, questions, jpeg) {
 
 const round = (value) => Math.round(value * 100) / 100;
 
+// Two photos of the same model can be different units, angles or colors. The question asks about
+// the model, never the physical car, or a legitimate front and rear of one up! reads as a mismatch.
+const SAME_MODEL_QUESTION = 'Do all the photos in `photos` show the same car model (same make, model and generation), even if they are different units or photographed from different angles? Ignore color, trim and condition.';
+
 // The runner-up answers help the studio notice an ambiguous photo. Tiny probabilities are noise.
 function alternatives(answer, options) {
   return Object.entries(answer?.probabilities ?? {})
@@ -435,9 +443,22 @@ function alternatives(answer, options) {
     .slice(0, 2);
 }
 
-export async function identifyVehicle({ file, bodyStyles }) {
+export async function identifyVehicle({ files, bodyStyles, checkPhotos = false }) {
   if (!decisionKey) throw new VehicleError(503, 'Set OPENCODE_API_KEY in .env and restart to recognize the car from a photo.');
-  const jpeg = await decisionJpeg(file);
+  const jpegs = await Promise.all(files.map((file) => decisionJpeg(file)));
+
+  // The photo check only answers whether the set is one car; the studio runs it when photos are
+  // added, so loading another car's picture cannot silently share the first car's identity.
+  if (checkPhotos) {
+    if (jpegs.length < 2) return { sameModel: 1 };
+    const answer = await decide(
+      (references) => ({ market: 'Brazil', photos: references }),
+      { same_model: { type: 'noul', instructions: SAME_MODEL_QUESTION } },
+      jpegs
+    );
+    return { sameModel: round(Number(answer?.same_model?.noul) || 0) };
+  }
+
   const makes = await catalogMakes();
 
   const makeCriteria = {};
@@ -453,22 +474,27 @@ export async function identifyVehicle({ file, bodyStyles }) {
     if (style.prompt && !style.hidden) bodyCriteria[style.id] = style.prompt;
   }
 
-  const first = await decide({ market: 'Brazil' }, {
+  const firstQuestions = {
     clear_car: {
       type: 'noul',
-      instructions: 'Is one whole car clearly visible in `photo`, large enough to recognize its make and model?'
+      instructions: 'Is one whole car clearly visible in `photos[0]`, large enough to recognize its make and model?'
     },
     make: {
       type: 'choice',
-      instructions: 'Which manufacturer built the car shown in `photo`?',
+      instructions: 'Which manufacturer built the car shown in `photos[0]`?',
       criteria: makeCriteria
     },
     body: {
       type: 'choice',
-      instructions: 'Which body style does the car in `photo` have?',
+      instructions: 'Which body style does the car in `photos[0]` have?',
       criteria: bodyCriteria
     }
-  }, jpeg);
+  };
+  if (jpegs.length > 1) {
+    firstQuestions.same_model = { type: 'noul', instructions: SAME_MODEL_QUESTION };
+  }
+  const first = await decide((references) => ({ market: 'Brazil', photos: references }), firstQuestions, jpegs);
+  const sameModel = jpegs.length > 1 ? round(Number(first?.same_model?.noul) || 0) : 1;
 
   const carScore = Number(first?.clear_car?.noul);
   if (!(carScore >= MIN_CAR)) {
@@ -493,13 +519,13 @@ export async function identifyVehicle({ file, bodyStyles }) {
   }
   modelCriteria.other = 'A model that is not in this list.';
 
-  const second = await decide({ market: 'Brazil', make: make.name }, {
+  const second = await decide((references) => ({ market: 'Brazil', make: make.name, preview: references[0] }), {
     model: {
       type: 'choice',
-      instructions: `Which ${make.name} model family is the car shown in \`photo\`? Match its body shape, size and number of doors. Ignore the color, the trim and the engine of the photographed car.`,
+      instructions: `Which ${make.name} model family is the car shown in \`preview\`? Match its body shape, size and number of doors. Ignore the color, the trim and the engine of the photographed car.`,
       criteria: modelCriteria
     }
-  }, jpeg);
+  }, [jpegs[0]]);
 
   const modelConfidence = Number(second?.model?.confidence) || 0;
   const family = modelOptions.get(second?.model?.choice) && modelConfidence >= MIN_MODEL
@@ -513,6 +539,8 @@ export async function identifyVehicle({ file, bodyStyles }) {
     bodyConfidence: round(bodyConfidence),
     confidence: round(family ? modelConfidence : makeConfidence),
     alternatives: family ? alternatives(second?.model, modelOptions) : alternatives(first?.make, makeOptions),
+    options: families,
+    sameModel,
     catalog: 'FIPE',
     engine: decisionModel
   };
