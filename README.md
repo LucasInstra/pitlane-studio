@@ -17,6 +17,8 @@ npm start
 
 Open **http://127.0.0.1:3000**. Without a configured image service you can load a JPEG, PNG or WebP (up to 8 MB) and explore the build sheet. Every category starts on **Original**; only selected changes are requested in the edit.
 
+**http://127.0.0.1:3000/dev.html** opens the same design bay with dev tools for testing prompts: a **DEV** panel (bottom left) that applies a fixed test build or a build saved in this browser, and **Copy log** next to Download, which copies one image with the original, the preview and the final and the build written underneath.
+
 ## Enable AI renders
 
 Copy `.env.example` to `.env` next to `server.js`, then choose a provider.
@@ -62,6 +64,7 @@ Check identifying details (tailgate, lamps, badges, wheels) before showing a con
 ## Project layout
 
 - `public/index.html`, `public/app.js`, `public/studio.css` — the design bay: garage menu, photo list, source sheet, compare and download.
+- `public/dev.html`, `public/local-tools.js` — the dev page: the design bay plus test builds, saved builds and Copy log.
 - `public/views.js` — DOM-free helpers for the photo sheet: angle guessing, the four-view plan and the 16:9 tile grid.
 - `public/catalog.js` — build-sheet parts and groups, body styles, view angles and upload limits.
 - `vehicle.js` — optional vehicle recognition: resizes the photo, asks the Jev decision model on OpenCode Go for the make, model family and body style, and builds the choices from the FIPE catalog (local snapshot or live API).
