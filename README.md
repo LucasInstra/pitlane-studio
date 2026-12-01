@@ -1,10 +1,10 @@
 # Pitlane Studio
 
-A local web prototype for car customization studios. Load the client’s car, pick parts in the garage menu (paint and body, wheels, body kit, stance), then render the proposed build in a consistent neutral-gray studio. A preview uses the main photo’s angle. A final uses the client’s photos, or, with **Four views**, a 2×2 sheet where the studio sets each photo’s angle and the model draws the missing angles, each one once.
+A local web prototype for car customization studios. Load the client’s car, pick parts in the garage menu (paint and body, wheels, body kit, stance), then render the proposed build in a consistent neutral-gray studio. A preview uses the preview photo’s angle. A final uses the client’s photos, or, with **Four views**, a 2×2 sheet where the studio sets each photo’s angle and the model draws the missing angles, each one once.
 
 [Compare a source sheet and its live MAI final](examples/photographed-views-comparison.jpg): the two blue views on the left are demo inputs; the green views on the right are the requested paint change. The earlier [MAI Image 2.7](examples/mai-image-2.7-studio-sheet.jpg) and [GPT Image 2](examples/studio-sheet.jpg) examples extrapolated four angles from one drawing.
 
-**Edit the image prompt in [IMAGE_PROMPT.md](IMAGE_PROMPT.md).** Keep the headings intact. In **Final**, `{{view_count}}` is filled in from the selected source photos. The next render uses the saved wording without a restart.
+**Edit the image prompt in [IMAGE_PROMPT.md](IMAGE_PROMPT.md).** Keep the headings intact; each build-sheet option has a `### <category>.<option>` section. The server fills `{{view_count}}`, `{{change_count}}`, `{{panel_list}}` and `{{vehicle}}`, numbers the selected changes and closes with the **Checklist**. The next render uses the saved wording without a restart. Parts, body styles and view angles live in [`public/catalog.js`](public/catalog.js) and also reload without a restart; only changes to `server.js` need one.
 
 ## Open the design bay
 
@@ -36,18 +36,43 @@ For authentication, either set `AZURE_MAI_API_KEY` to a key from that resource o
 
 **GPT Image alternative:** Existing `AZURE_OPENAI_RESOURCE`, `AZURE_OPENAI_DEPLOYMENT`, and optional `AZURE_OPENAI_API_KEY` configurations still use Azure OpenAI when the MAI settings are blank. For direct OpenAI, leave all Azure settings blank and set `OPENAI_API_KEY`; `OPENAI_IMAGE_MODEL` defaults to `gpt-image-2`. `IMAGE_QUALITY` applies only to GPT Image and defaults to `low`.
 
-Restart `npm start`, load one to four photos of the same car with **Load photos** (8 MB each) and select at least one change. One photo gives a final in that photo's own framing. With several, choose the preview photo in the list, then pick **Your photos** (every photo becomes a 16:9 tile in the final) or **Four views** (set each photo's camera angle; the model draws the missing angles of a 2×2 sheet).
+Restart `npm start`, load one to four photos of the same car (8 MB each) and select at least one change.
 
-- **Render preview** edits the main photo at its original angle, with studio lighting and background.
-- **Render final** delivers a **1920 × 1080 (16:9) PNG** for one to four photographed views. A single photo fits inside the landscape frame; for multiple views, the browser arranges the chosen photos into a widescreen sheet. Photos are centered with neutral padding where needed, never cropped, flipped or stretched to fit. **Source views** shows the unedited multi-view sheet for comparison with the final. Check the hatch, taillights, bumper and other identifying details before showing a concept to a client. Even a photographed angle can drift in a generative edit.
+- **Photos:** **Load photos** replaces the set; **+ Add photo** appends to it, up to four. With several photos, the list lets you pick the **Preview** photo and remove photos with **×**.
+- **Vehicle:** set the **Body style** (or leave *Detect from photos*) and, optionally, the **Make and model**. Both keep the car's shape, especially in generated views.
+- **Final:** one photo gives a final in that photo's own framing. With several, pick **Your photos** (every photo becomes a 16:9 tile) or **Four views** (with two or three photos: set each photo's camera angle, guessed at first from file names such as `traseira.jpg`; the model draws the missing angles of a 2×2 sheet). **Source views** shows the sheet before you render.
 
-Each button makes **one billable image edit**. The multi-view layout and extra photos add image-input tokens. Photos stay in the browser until rendering; the local server forwards the inputs and build sheet to the configured provider. Credentials stay server-side. Preview and final remain available to compare and download until you change the build or photos or close the tab.
+Then render:
+
+- **Render preview** edits the preview photo at its original angle, with studio lighting and background (on MAI, with `MAI-Image-2.7-Flash`). The other photos go along as detail references.
+- **Render final** delivers a **1920 × 1080 (16:9) PNG** (on MAI, with `MAI-Image-2.7`). Photos are centered with neutral padding where needed, never cropped, flipped or stretched. The final is always made from the original photos, never from the preview, so it can differ from the preview in details.
+- **Compare** slides between the original photo and the preview; **Download PNG** saves the render on screen.
+
+Each button makes **one billable image edit**. Extra photos and the source sheet add image-input tokens. Photos stay in the browser until rendering; the local server forwards the inputs and build sheet to the configured provider. Credentials stay server-side. Changing parts clears the preview and final (the source sheet stays); changing photos clears everything.
+
+Check identifying details (tailgate, lamps, badges, wheels) before showing a concept to a client:
+
+- A generative edit redraws the whole image, so even photographed angles can drift.
+- Angles drawn in **Four views** are the model's estimate.
+- Rear parts (diffuser, exhaust tips) only show when a photo or a drawn panel shows the rear.
+- MAI does not reliably follow small size steps such as **Wheel size +1 inch**; compare the result with the original photo.
 
 ## Project layout
 
-- `public/index.html`, `public/app.js`, `public/studio.css` — the design bay, photo preview and before/after controls.
-- `IMAGE_PROMPT.md` — all wording sent to the image model: vehicle identity, studio lighting, composition and selected changes.
-- `public/catalog.js` — build-sheet choices, display labels and color swatches.
-- `server.js` — local HTTP server, build-sheet validation and image editing integration.
+- `public/index.html`, `public/app.js`, `public/studio.css` — the design bay: garage menu, photo list, source sheet, compare and download.
+- `public/views.js` — DOM-free helpers for the photo sheet: angle guessing, the four-view plan and the 16:9 tile grid.
+- `public/catalog.js` — build-sheet parts and groups, body styles, view angles and upload limits.
+- `public/logo.svg`, `public/coupe.svg` — favicon and the drawing shown before a photo is loaded.
+- `IMAGE_PROMPT.md` — all wording sent to the image model: vehicle identity, proportions and detail rules, studio lighting, composition and every option.
+- `server.js` — local HTTP server: serves the plain files in `public/`, validates the build sheet and photos, builds the prompt and calls the image service.
+- `test/` — `npm test` runs the server against a stand-in image service (no network, nothing billed) and unit-tests `views.js`.
+
+## Test
+
+```sh
+npm test
+```
+
+The tests cover prompt wording for every option, request validation (photos, four-view plans, body styles), host and origin checks, catalog reload, the 16:9 framing of finals and the photo-sheet helpers.
 
 The prototype runs on loopback for one studio workstation. A render is a visual proposal; wheel fitment, ride-height clearance and paint matching still need to be checked by the shop.

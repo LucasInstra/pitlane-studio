@@ -165,6 +165,30 @@ function describeVehicle(form, { BODY_STYLES, MAX_VEHICLE_NAME }) {
   return lines.join(' ');
 }
 
+// A new wheel design and the wheel size become one instruction, so the model always reads a design
+// together with its size: a new design on the photographed size says so explicitly (the model
+// otherwise drifts to bigger, lower-profile wheels), and a size change without a new design keeps
+// the photographed design. Every other change stays one instruction per section.
+function groupWheelChanges(edits, text) {
+  const design = edits.find((heading) => heading.startsWith('wheels.'));
+  const size = edits.find((heading) => heading.startsWith('size.'));
+  const wheel = !design && !size ? null : [
+    design && text(design),
+    text(size ?? 'size.original'),
+    !design && text('size.keep-design')
+  ].filter(Boolean).join(' ');
+  const changes = [];
+  let wheelPlaced = false;
+  for (const heading of edits) {
+    if (heading !== design && heading !== size) changes.push(text(heading));
+    else if (!wheelPlaced) {
+      changes.push(wheel);
+      wheelPlaced = true;
+    }
+  }
+  return changes;
+}
+
 async function buildPrompt(form, output, viewCount, plan, catalog) {
   const vehicle = describeVehicle(form, catalog);
   const edits = [];
@@ -189,14 +213,17 @@ async function buildPrompt(form, output, viewCount, plan, catalog) {
     sections.set(heading, parts[i + 1].trim());
   }
   const layout = plan ? 'Final four views' : output === 'sheet' ? 'Final' : 'Preview';
+  let changeCount = 0;
   const text = (heading) => {
     const body = sections.get(heading);
     if (!body) throw new RequestError(500, `Missing or empty section in IMAGE_PROMPT.md: ${heading}`);
-    return body.replaceAll('{{view_count}}', String(viewCount)).replaceAll('{{change_count}}', String(edits.length))
+    return body.replaceAll('{{view_count}}', String(viewCount)).replaceAll('{{change_count}}', String(changeCount))
       .replaceAll('{{panel_list}}', plan ? describePanels(plan) : '').replaceAll('{{vehicle}}', vehicle);
   };
   // Numbered changes are easier for the model to apply and check one by one than a run of paragraphs.
-  const changes = edits.map((heading, index) => `${index + 1}. ${text(heading)}`).join('\n');
+  const grouped = groupWheelChanges(edits, text);
+  changeCount = grouped.length;
+  const changes = grouped.map((change, index) => `${index + 1}. ${change}`).join('\n');
   return [text('Shared'), text(layout), text('Selected changes'), changes, text('Checklist')].join('\n\n');
 }
 
