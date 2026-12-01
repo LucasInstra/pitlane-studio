@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1a211f">
+  <meta name="theme-color" content="#121418">
   <title>Pitlane Studio — Design bay</title>
   <link rel="icon" href="/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/studio.css">
@@ -22,24 +22,20 @@
   <header class="masthead">
     <div class="masthead-inner">
       <div class="brand"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><g transform="translate(4.25 0) skewX(-12)"><path fill="currentColor" fill-rule="evenodd" d="M15 8h11a8 8 0 0 1 0 16h-5v8h-6zm6 5v6h5a3 3 0 0 0 0-6z"/><path fill="var(--orange)" d="M3 14h9v3.2H3zm3 5.4h6v3.2H6zm3 5.4h3V28H9z"/></g></svg>Pitlane<span>Studio</span></div>
-      <div class="masthead-tools">
-        <span class="micro station"><i></i> Workshop terminal</span>
-        <button type="button" class="micro theme-toggle" id="theme-toggle" aria-pressed="false">Dark mode</button>
-      </div>
+      <button type="button" class="micro theme-toggle" id="theme-toggle" aria-pressed="false">Dark mode</button>
     </div>
   </header>
   <main>
     <div class="intro">
-      <p class="micro kicker">Workshop <span>/</span> Garage 01</p>
       <h1>Design bay<span>.</span></h1>
       <p>Build a concept around your client’s car. Start with their photo, then dial in the details.</p>
     </div>
     <div class="workspace">
       <section class="preview card" aria-labelledby="preview-title">
-        <div class="panel-head"><h2 id="preview-title"><span class="index">01</span> Vehicle preview</h2><span class="micro panel-code">VIS / 01</span></div>
+        <div class="panel-head"><h2 id="preview-title">Vehicle preview</h2></div>
         <div class="viewport" id="viewport">
-          <div class="view-stamp micro" id="view-stamp">Studio drawing</div>
-          <img id="vehicle" src="/coupe.svg" alt="Studio line drawing of a sports coupe">
+          <div class="view-stamp micro" id="view-stamp">Sample concept</div>
+          <img id="vehicle" src="/studio-coupe.webp" alt="Factory-stock red Mazda RX-7 FD, shown from the front three-quarter angle">
           <img id="before" alt="Original client car photo" hidden>
           <div class="compare" id="compare" hidden>
             <span class="compare-line" aria-hidden="true"><i>‹ ›</i></span>
@@ -47,7 +43,6 @@
             <span class="micro compare-tag after-tag" aria-hidden="true">Concept</span>
             <input type="range" id="split" min="0" max="100" value="50" aria-label="Compare the original photo with the concept">
           </div>
-          <div class="view-id micro" aria-hidden="true">PL—01 <span>+</span></div>
         </div>
         <!-- Right under the image it controls, so switching views never needs a scroll. -->
         <div class="result-tools" id="result-tools" hidden>
@@ -58,21 +53,20 @@
             <button type="button" data-view="preview" aria-pressed="false" hidden>Preview</button>
             <button type="button" data-view="sheet" aria-pressed="false" hidden>Final</button>
           </div>
-          <a id="download" class="download" download="pitlane-concept.png">Download PNG ↓</a>
+          <a id="download" class="download" download="pitlane-concept.png">Download PNG</a>
         </div>
         <div class="photo-tools">
           <div><p class="photo-name" id="photo-name">Client car photos</p><p class="muted" id="photo-detail">JPG, PNG or WebP · up to 8 MB each · up to 4 photos. Whole car in frame, wheels visible.</p></div>
-          <input type="file" id="photo" accept="image/jpeg,image/png,image/webp" class="visually-hidden" multiple>
           <div class="photo-actions">
-            <input type="file" id="more-photos" accept="image/jpeg,image/png,image/webp" class="visually-hidden" multiple>
+            <input type="file" id="more-photos" accept="image/jpeg,image/png,image/webp" class="visually-hidden" multiple hidden>
             <label for="more-photos" class="button secondary" id="add-photos" hidden><span aria-hidden="true">+</span> Add photo</label>
-            <label for="photo" class="button load"><span aria-hidden="true">↑</span> <span id="load-label">Load photos</span></label>
+            <input type="file" id="photo" accept="image/jpeg,image/png,image/webp" class="visually-hidden" aria-describedby="photo-detail" multiple>
+            <label for="photo" class="button load" id="load-label">Load photos</label>
           </div>
         </div>
-        <div class="vehicle-tools" id="vehicle-tools" hidden>
-          <p class="photo-name">Vehicle</p>
+        <div class="vehicle-tools">
           <label>Body style <select id="body-style"></select></label>
-          <label>Make and model <small>Optional</small> <input type="text" id="vehicle-name" placeholder="e.g. VW up! TSI 2018" autocomplete="off" spellcheck="false"></label>
+          <label id="vehicle-name-field" hidden>Make and model <small>Optional</small> <input type="text" id="vehicle-name" placeholder="e.g. VW up! TSI 2018" autocomplete="off" spellcheck="false"></label>
         </div>
         <!-- Shown with two or more photos: the final uses the client's photos, or a 2×2 sheet where the model draws the missing angles. -->
         <fieldset class="final-views" id="final-views" hidden>
@@ -88,7 +82,7 @@
         <p id="photo-error" class="error photo-error" role="alert"></p>
       </section>
       <section class="sheet card" aria-labelledby="sheet-title">
-        <div class="panel-head"><h2 id="sheet-title"><span class="index">02</span> Build sheet</h2><span class="micro panel-code" id="mod-count">0 mods</span></div>
+        <div class="panel-head"><h2 id="sheet-title">Build sheet</h2><span class="micro panel-code" id="mod-count">0 mods</span></div>
         <form id="build">
           <fieldset id="options" aria-label="Car customizations"></fieldset>
           <div class="render-tools">
@@ -98,8 +92,8 @@
               <button type="button" class="text-button" id="copy-build" hidden>Copy list</button>
             </div>
             <div class="render-actions">
-              <button type="submit" id="render" value="preview" disabled><span id="render-label">Render preview</span><span aria-hidden="true">↗</span></button>
-              <button type="submit" id="render-sheet" value="sheet" disabled><span id="sheet-label">Render final</span><span aria-hidden="true">↗</span></button>
+              <button type="submit" id="render" value="preview" disabled><span id="render-label">Render preview</span></button>
+              <button type="submit" id="render-sheet" value="sheet" disabled><span id="sheet-label">Render final</span></button>
             </div>
             <p class="help" id="layout-help"></p>
             <p class="help" id="render-help" role="status">Checking render engine…</p>
@@ -107,7 +101,6 @@
         </form>
       </section>
     </div>
-    <footer><span class="micro">Pitlane Studio <b>/</b> Concept workshop</span><span class="micro">Bay 01</span></footer>
   </main>
 </body>
 </html>
