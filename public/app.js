@@ -4,6 +4,7 @@ const byId = (id) => document.getElementById(id);
 const options = byId('options');
 const photoInput = byId('photo');
 const referenceInput = byId('references');
+const angleOptions = byId('angle-options');
 const renderButton = byId('render');
 const sheetButton = byId('render-sheet');
 const build = byId('build');
@@ -57,11 +58,15 @@ function updateControls(message) {
   options.disabled = Boolean(rendering);
   photoInput.disabled = busy;
   referenceInput.disabled = busy || !photo;
+  byId('final-views').disabled = busy;
   byId('clear-references').disabled = busy;
   renderButton.disabled = busy || !renderingEnabled || !photo || !changes;
   sheetButton.disabled = renderButton.disabled;
   byId('render-label').textContent = rendering === 'preview' ? 'Rendering preview…' : 'Render preview';
   byId('sheet-label').textContent = rendering === 'sheet' ? 'Rendering final…' : 'Render final';
+  const views = 1 + selectedAngles().length;
+  byId('layout-help').textContent = views === 1 ? 'Final: the main photo’s angle only. Add and select a real rear photo to include a rear view.'
+    : `Final: ${views} photographed views in one PNG, using one image edit.`;
   if (!message) {
     if (!renderingEnabled) message = engineMessage;
     else if (!photo) message = 'Load a client car photo to start.';
@@ -74,7 +79,11 @@ function updateControls(message) {
 function showView(view) {
   const result = resultUrls.get(view);
   vehicle.src = result || sourceUrl;
-  if (result) {
+  byId('download').hidden = view === 'sources';
+  if (view === 'sources') {
+    vehicle.alt = 'Unedited source photos in the same layout as the final';
+    byId('view-stamp').textContent = 'Source views';
+  } else if (result) {
     const sheet = view === 'sheet';
     vehicle.alt = sheet ? 'Final studio render of the customized client car' : 'Studio preview of the customized client car';
     byId('view-stamp').textContent = sheet ? 'Studio final' : 'AI concept';
@@ -91,25 +100,25 @@ function showView(view) {
   }
 }
 
-function clearRenders() {
-  for (const url of resultUrls.values()) URL.revokeObjectURL(url);
-  resultUrls.clear();
-  byId('result-tools').hidden = true;
+function clearRenders(views = resultUrls.keys()) {
+  for (const view of views) {
+    const url = resultUrls.get(view);
+    if (url) URL.revokeObjectURL(url);
+    resultUrls.delete(view);
+  }
+  byId('result-tools').hidden = !resultUrls.size;
   byId('download').removeAttribute('href');
-  if (sourceUrl) showView('original');
+  if (sourceUrl) showView(resultUrls.has('preview') ? 'preview' : 'original');
 }
 
 async function photoDimensions(file) {
   if (!PHOTO_TYPES.includes(file.type)) throw new Error('Choose a JPG, PNG or WebP image.');
   if (file.size > MAX_PHOTO_BYTES) throw new Error('This photo exceeds 8 MB. Choose a smaller image.');
-  const url = URL.createObjectURL(file);
+  const bitmap = await createImageBitmap(file);
   try {
-    const probe = new Image();
-    probe.src = url;
-    await probe.decode();
-    return `${probe.naturalWidth} × ${probe.naturalHeight} px`;
+    return `${bitmap.width} × ${bitmap.height} px`;
   } finally {
-    URL.revokeObjectURL(url);
+    bitmap.close();
   }
 }
 
@@ -136,10 +145,67 @@ async function imageForEdit(file) {
 
 function updateReferenceList() {
   byId('reference-tools').hidden = !photo;
-  byId('reference-detail').textContent = references.length ? references.map(file => file.name).join(' · ')
-    : 'Choose side and rear photos together. Unseen details are inferred.';
-  byId('reference-label').textContent = references.length ? 'Replace angles' : 'Add angles';
+  byId('reference-detail').textContent = references.length ? `${references.length} extra ${references.length === 1 ? 'photo' : 'photos'} loaded.`
+    : 'For a rear view, add a real rear photo of this car. Choose up to three photos together.';
+  byId('reference-label').textContent = references.length ? 'Replace photos' : 'Add photos';
   byId('clear-references').hidden = !references.length;
+  byId('final-views').hidden = !references.length;
+  for (const img of angleOptions.querySelectorAll('img')) URL.revokeObjectURL(img.src);
+  angleOptions.replaceChildren();
+  references.forEach((file, index) => {
+    const label = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.value = String(index);
+    const image = document.createElement('img');
+    image.src = URL.createObjectURL(file);
+    image.alt = '';
+    label.append(check, image, file.name);
+    angleOptions.append(label);
+  });
+}
+
+function selectedAngles() {
+  return Array.from(angleOptions.querySelectorAll('input:checked'), input => references[Number(input.value)]);
+}
+
+// Give the editor real pixels at every requested camera angle rather than a list of views to invent.
+async function createSourceLayout(files) {
+  const split = files.length === 4 ? 2 : 1;
+  const rows = [files.slice(0, split), files.slice(split)];
+  const width = files.length === 2 ? 1280 : 1920;
+  const gap = 4;
+  const heights = rows.map(row => Math.round(width / row.length / 1.6));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = heights[0] + gap + heights[1];
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  let y = 0;
+  for (const [index, row] of rows.entries()) {
+    const height = heights[index];
+    const cellWidth = (width - gap * (row.length - 1)) / row.length;
+    let x = 0;
+    for (const file of row) {
+      const bitmap = await createImageBitmap(file);
+      try {
+        const scale = Math.min(cellWidth / bitmap.width, height / bitmap.height);
+        const w = bitmap.width * scale;
+        const h = bitmap.height * scale;
+        ctx.fillStyle = '#e6e6e6';
+        ctx.fillRect(x, y, cellWidth, height);
+        ctx.drawImage(bitmap, x + (cellWidth - w) / 2, y + (height - h) / 2, w, h);
+      } finally {
+        bitmap.close();
+      }
+      x += cellWidth + gap;
+    }
+    y += height + gap;
+  }
+  const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.94));
+  if (!jpeg || jpeg.size > MAX_PHOTO_BYTES) throw new Error('Could not prepare this photo layout. Try smaller photos.');
+  return new File([jpeg], 'source-layout.jpg', { type: 'image/jpeg' });
 }
 
 async function loadPhotos(event) {
@@ -163,14 +229,14 @@ async function loadPhotos(event) {
       byId('photo-detail').textContent = `${dimensions} · Source photo`;
       byId('load-label').textContent = 'Replace photo';
     } else {
-      if (files.length > MAX_REFERENCE_PHOTOS) throw new Error('Choose at most two reference photos.');
+      if (files.length > MAX_REFERENCE_PHOTOS) throw new Error('Choose at most three additional photos.');
       for (const file of files) await photoDimensions(file);
       references = files;
     }
     updateReferenceList();
     clearRenders();
   } catch (error) {
-    byId('photo-error').textContent = error.name === 'EncodingError' ? 'This photo could not be opened.' : error.message;
+    byId('photo-error').textContent = error.name === 'InvalidStateError' ? 'This photo could not be opened.' : error.message;
   } finally {
     loadingPhoto = false;
     updateControls();
@@ -179,6 +245,10 @@ async function loadPhotos(event) {
 
 photoInput.addEventListener('change', loadPhotos);
 referenceInput.addEventListener('change', loadPhotos);
+angleOptions.addEventListener('change', () => {
+  clearRenders(['sheet', 'sources']);
+  updateControls();
+});
 byId('clear-references').addEventListener('click', () => {
   references = [];
   byId('photo-error').textContent = '';
@@ -203,8 +273,13 @@ build.addEventListener('submit', async (event) => {
   updateControls(output === 'sheet' ? 'Creating your final studio image…' : 'Creating your studio preview…');
   let message;
   try {
+    const angles = output === 'sheet' ? selectedAngles() : [];
+    const layout = angles.length ? await createSourceLayout([photo, ...angles]) : null;
+    if (layout) request.set('layout', layout);
     request.set('photo', await imageForEdit(photo));
-    for (const reference of references) request.append('reference', await imageForEdit(reference));
+    for (const reference of references) {
+      request.append(angles.includes(reference) ? 'angle' : 'reference', await imageForEdit(reference));
+    }
     const response = await fetch('/api/render', { method: 'POST', body: request });
     if (!response.ok) {
       const detail = await response.json();
@@ -214,9 +289,14 @@ build.addEventListener('submit', async (event) => {
     const previous = resultUrls.get(output);
     if (previous) URL.revokeObjectURL(previous);
     resultUrls.set(output, URL.createObjectURL(blob));
+    if (layout) {
+      const previousLayout = resultUrls.get('sources');
+      if (previousLayout) URL.revokeObjectURL(previousLayout);
+      resultUrls.set('sources', URL.createObjectURL(layout));
+    }
     byId('result-tools').hidden = false;
     showView(output);
-    message = output === 'sheet' ? 'Studio final ready. Download the PNG.' : 'Concept ready. Compare it with the original or download the PNG.';
+    message = output === 'sheet' ? 'Studio final ready. Compare the bodywork, lamps and badges with your photos before sharing.' : 'Concept ready. Compare it with the original or download the PNG.';
   } catch (error) {
     message = error instanceof TypeError ? 'Connection lost. Check the studio server and try again.' : error.message;
   } finally {

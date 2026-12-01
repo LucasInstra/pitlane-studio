@@ -36,16 +36,22 @@
           <label for="photo" class="button load"><span aria-hidden="true">↑</span> <span id="load-label">Load photo</span></label>
         </div>
         <div class="photo-tools reference-tools" id="reference-tools" hidden>
-          <div><p class="photo-name">Reference angles <small>Optional</small></p><p class="muted" id="reference-detail">Choose side and rear photos together. Unseen details are inferred.</p></div>
+          <div><p class="photo-name">Extra photos <small>Optional</small></p><p class="muted" id="reference-detail">For a rear view, add a real rear photo of this car. Choose up to three photos together.</p></div>
           <div class="reference-actions">
             <input type="file" id="references" accept="image/jpeg,image/png,image/webp" class="visually-hidden" multiple>
-            <label for="references" class="button secondary" id="reference-label">Add angles</label>
+            <label for="references" class="button secondary" id="reference-label">Add photos</label>
             <button type="button" class="text-button" id="clear-references" hidden>Clear</button>
           </div>
         </div>
+        <fieldset class="final-views" id="final-views" hidden>
+          <legend>Include these photos as final views</legend>
+          <p class="muted">The main photo is always included. Check full-car angles; leave close-ups unchecked as detail references.</p>
+          <div id="angle-options"></div>
+        </fieldset>
         <div class="result-tools" id="result-tools" hidden>
           <div class="view-switch" role="group" aria-label="Compare photos">
             <button type="button" id="original-view" data-view="original" aria-pressed="true">Original</button>
+            <button type="button" data-view="sources" aria-pressed="false" hidden>Source views</button>
             <button type="button" id="concept-view" data-view="preview" aria-pressed="false" hidden>Preview</button>
             <button type="button" data-view="sheet" aria-pressed="false" hidden>Final</button>
           </div>
@@ -62,7 +68,7 @@
               <button type="submit" id="render" value="preview" disabled><span id="render-label">Render preview</span><span aria-hidden="true">↗</span></button>
               <button type="submit" id="render-sheet" value="sheet" disabled><span id="sheet-label">Render final</span><span aria-hidden="true">↗</span></button>
             </div>
-            <p class="help">Go straight to the final or try a preview first. Each button generates one PNG.</p>
+            <p class="help" id="layout-help">One photo gives one photographed view. Both buttons generate one PNG.</p>
             <p class="help" id="render-help" role="status">Checking render engine…</p>
           </div>
         </form>

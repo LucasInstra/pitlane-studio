@@ -1,10 +1,10 @@
 # Pitlane Studio
 
-A local web prototype for car customization studios. Load the client’s car, choose body color, paint finish, wheels and ride height, then photograph the proposed build in a consistent neutral-gray studio. Generate a single preview or a four-angle final sheet and compare either with the original.
+A local web prototype for car customization studios. Load the client’s car, choose body color, paint finish, wheels and ride height, then render the proposed build in a consistent neutral-gray studio. A preview uses the main photo’s angle. A final uses one to four **photographed** views of the client’s car.
 
-[See the MAI Image 2.7 four-view final](examples/mai-image-2.7-studio-sheet.jpg) or [compare the earlier GPT Image 2 result](examples/studio-sheet.jpg). Both use the included coupe drawing, a wheel-detail crop and Cobalt paint.
+[Compare a source sheet and its live MAI final](examples/photographed-views-comparison.jpg): the two blue views on the left are demo inputs; the green views on the right are the requested paint change. The earlier [MAI Image 2.7](examples/mai-image-2.7-studio-sheet.jpg) and [GPT Image 2](examples/studio-sheet.jpg) examples extrapolated four angles from one drawing.
 
-**Edit the image prompt in [IMAGE_PROMPT.md](IMAGE_PROMPT.md).** Change the **Final** paragraph to control the composition of the one output image. For example, replace the four-angle directions with “Deliver one full-car, front three-quarter studio photograph with no panels or captions.” Keep the headings intact. After saving locally (or pulling a teammate’s edit), the next render uses the new wording without a restart.
+**Edit the image prompt in [IMAGE_PROMPT.md](IMAGE_PROMPT.md).** Keep the headings intact. In **Final**, `{{view_count}}` is filled in from the selected source photos. The next render uses the saved wording without a restart.
 
 ## Open the design bay
 
@@ -35,12 +35,12 @@ For authentication, either set `AZURE_MAI_API_KEY` to a key from that resource o
 
 **GPT Image alternative:** Existing `AZURE_OPENAI_RESOURCE`, `AZURE_OPENAI_DEPLOYMENT`, and optional `AZURE_OPENAI_API_KEY` configurations still use Azure OpenAI when the MAI settings are blank. For direct OpenAI, leave all Azure settings blank and set `OPENAI_API_KEY`; `OPENAI_IMAGE_MODEL` defaults to `gpt-image-2`. `IMAGE_QUALITY` applies only to GPT Image and defaults to `low`.
 
-Restart `npm start`, load the primary photo and select at least one change. Optionally add up to two reference photos of **the same car** (8 MB each). A side or rear view is especially useful: the model has to infer details that are hidden in every source photo.
+Restart `npm start`, load the primary photo and select at least one change. To show another angle, add a full-car photo from that angle and check it under **Include these photos as final views**. You can add up to three extra photos of the same car (8 MB each). Leave close-ups unchecked: they provide details, not extra panels.
 
-- **Render preview** requests one image close to the primary photo’s angle, with studio lighting and background.
-- **Render final** requests one PNG. The default prompt places front three-quarter, side, rear three-quarter and straight-on front views in a 2 × 2 layout. You can go straight to the final without paying for a preview. Both modes use the original photos and the same build sheet; only the selected vehicle parts should change.
+- **Render preview** edits the main photo at its original angle, with studio lighting and background.
+- **Render final** with no extra views edits the main photo in place. For multiple views, the browser first arranges the chosen photos into a sheet without cropping, flipping or stretching them. That sheet is the first image sent to the model; the original photos follow for detail. **Source views** shows the unedited sheet for comparison with the final. Check the hatch, taillights, bumper and other identifying details before showing a concept to a client. Even a photographed angle can drift in a generative edit.
 
-Each button makes **one billable image edit**. Reference photos add image-input tokens. Photos stay in the browser until rendering; the local server forwards them and the build sheet to the configured provider. Credentials stay server-side. Preview and final remain available to compare and download until you change the build or photos or close the tab.
+Each button makes **one billable image edit**. The multi-view layout and extra photos add image-input tokens. Photos stay in the browser until rendering; the local server forwards the inputs and build sheet to the configured provider. Credentials stay server-side. Preview and final remain available to compare and download until you change the build or photos or close the tab.
 
 ## Project layout
 

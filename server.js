@@ -79,8 +79,8 @@ async function readForm(req) {
   let total = 0;
   for await (const chunk of req) {
     total += chunk.length;
-    if (total > (1 + MAX_REFERENCE_PHOTOS) * MAX_PHOTO_BYTES + 16 * 1024) {
-      throw new RequestError(413, 'Use one main photo and up to two references, no larger than 8 MB each.');
+    if (total > (2 + MAX_REFERENCE_PHOTOS) * MAX_PHOTO_BYTES + 16 * 1024) {
+      throw new RequestError(413, 'The upload exceeds the limit for the source photos and their layout.');
     }
     chunks.push(chunk);
   }
@@ -91,7 +91,7 @@ async function readForm(req) {
   }
 }
 
-async function buildPrompt(form, output) {
+async function buildPrompt(form, output, viewCount) {
   const edits = [];
   for (const category of categories) {
     const option = category.options.find(({ id }) => id === form.get(category.id));
@@ -117,7 +117,7 @@ async function buildPrompt(form, output) {
   return ['Shared', layout, 'Selected changes', ...edits].map(heading => {
     const text = sections.get(heading);
     if (!text) throw new RequestError(500, `Missing or empty section in IMAGE_PROMPT.md: ${heading}`);
-    return text;
+    return text.replaceAll('{{view_count}}', String(viewCount));
   }).join('\n\n');
 }
 
@@ -128,8 +128,16 @@ async function renderCar(req, res) {
   const output = form.get('output') ?? 'preview';
   if (!['preview', 'sheet'].includes(output)) throw new RequestError(400, 'Choose a preview or a studio sheet.');
   const references = form.getAll('reference');
-  if (references.length > MAX_REFERENCE_PHOTOS) throw new RequestError(400, 'Choose at most two reference photos.');
-  const photos = [form.get('photo'), ...references];
+  const angles = form.getAll('angle');
+  const layouts = form.getAll('layout');
+  if (angles.length + references.length > MAX_REFERENCE_PHOTOS) throw new RequestError(400, 'Choose at most three additional photos.');
+  const multiView = angles.length > 0;
+  if (multiView && output !== 'sheet') throw new RequestError(400, 'Select additional output angles only for a final.');
+  if (layouts.length !== (multiView ? 1 : 0)) {
+    throw new RequestError(400, 'A multi-view final requires one source layout and its photographed angles.');
+  }
+  // The model edits the first image. Only the studio-selected photos in the layout count as output views.
+  const photos = [...layouts, form.get('photo'), ...angles, ...references];
   for (const photo of photos) {
     if (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type) || !photo.size) {
       throw new RequestError(400, 'Choose JPEG, PNG or WebP car photos.');
@@ -139,17 +147,18 @@ async function renderCar(req, res) {
   }
 
   const edit = new FormData();
-  edit.set('prompt', await buildPrompt(form, output));
+  edit.set('prompt', await buildPrompt(form, output, 1 + angles.length));
   const imageField = useMai || photos.length === 1 ? 'image' : 'image[]';
+  const primaryName = multiView ? 'source-layout' : 'car';
   photos.forEach((photo, index) => {
-    const name = index === 0 ? 'car' : `reference-${index}`;
+    const name = index === 0 ? primaryName : `reference-${index}`;
     edit.append(imageField, photo, `${name}.${photo.type.split('/')[1]}`);
   });
   const model = output === 'preview' ? previewModel : finalModel;
   edit.set('model', model);
   if (!useMai) {
     edit.set('n', '1');
-    edit.set('size', '1536x1024');
+    edit.set('size', 'auto');
     edit.set('quality', imageQuality);
     edit.set('output_format', 'png');
   }

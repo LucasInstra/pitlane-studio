@@ -84,10 +84,15 @@ h1 span { color: #e5602d; }
 .reference-tools small { color: var(--muted); font-weight: 450; margin-left: .35rem; }
 .reference-tools .muted { overflow-wrap: anywhere; }
 .reference-actions { display: grid; justify-items: center; gap: .3rem; }
+.final-views { margin: 0 1.15rem 1rem; }
+.final-views legend { font-weight: 650; font-size: .88rem; }
+#angle-options { display: grid; gap: .35rem; margin-top: .5rem; }
+#angle-options label { display: flex; align-items: center; gap: .6rem; font-size: .8rem; overflow-wrap: anywhere; cursor: pointer; }
+#angle-options img { width: 64px; height: 44px; object-fit: contain; background: var(--paper); }
 .secondary { padding: .45rem .7rem; border: 1px solid var(--line); }
 .text-button { font-size: .75rem; background: none; border: none; text-decoration: underline; }
 .result-tools { flex-wrap: wrap; }
-.view-switch { display: flex; gap: 2px; }
+.view-switch { display: flex; gap: 2px; flex-wrap: wrap; }
 .view-switch button { background: transparent; padding: .32rem .62rem; border: 1px solid var(--line); border-radius: 2px; font-size: .8rem; }
 .view-switch [aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: white; }
 .download { font-size: .8rem; color: var(--ink); }

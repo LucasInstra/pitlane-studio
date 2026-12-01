@@ -1,22 +1,22 @@
 # Pitlane image prompt
 
-Edit the paragraphs below and keep the headings as written. **Shared** applies to every image. **Final** controls the entire final PNG: describe all the angles here for a contact sheet, or describe one angle for a single photo. **Preview** is independent. Only the changes selected in the build sheet are included. The server reads this file on each render.
+Edit the paragraphs below and keep the headings as written. **Shared** applies to every image. **Final** edits the composition already present in the first input: either the main photo or a sheet assembled from real photos chosen by the studio. `{{view_count}}` is the number of photographed views in that composition. **Preview** is independent. Only the changes selected in the build sheet are included. The server reads this file on each render.
 
 ## Shared
 
-Photograph the exact vehicle in the first image as a finished customization proposal. Additional input images are alternate views of that same car, for details hidden in the first view.
+Edit the exact vehicle visible in the first image. It is the source of truth for framing, perspective and visible surfaces. Additional images are original photographs of the same car for resolving details; a detail crop is not another composition to render.
 
-Lock the identity of this individual vehicle: generation, trim, silhouette, doors, body panels, lamps, grille, bumpers, glass, badging, decals, accessories and distinguishing marks. Preserve the photographed paint, wheels, tires and ride height except where explicitly changed below. Do not substitute a similar car, add styling upgrades, or mirror asymmetric details.
+Trace the photographed silhouette and panel boundaries. In any visible rear, retain the exact hatch outline, rear glass and wiper, taillight outline and internal segments, bumper inserts, exhaust openings and badge positions. Keep the same generation, trim, doors, grille, glass, decals, accessories and distinguishing marks. Preserve the photographed paint, wheels, tires and ride height except where explicitly changed below. Never substitute a similar vehicle, mirror asymmetric details, or invent lettering to make an unreadable badge legible.
 
-Replace the source surroundings with the Pitlane photo studio: seamless neutral light-gray cyclorama, matte gray floor, broad overhead strip softbox and a soft camera-left fill, daylight white balance, natural contact shadows. Use clean automotive catalog photography, a level 70 mm-equivalent lens and realistic reflections. Keep the whole car and both bumpers inside frame.
+Replace the surroundings with the Pitlane photo studio: seamless neutral light-gray cyclorama, matte gray floor, broad overhead strip softbox and a soft camera-left fill, daylight white balance, natural contact shadows and realistic reflections. Improve lighting without moving the camera, rotating the car, or reconstructing anything outside the photographed frame.
 
 ## Final
 
-Deliver one landscape 2-by-2 contact sheet of this ONE finished car. Four equal panels, one complete car per panel: upper left front three-quarter, upper right full side profile, lower left rear three-quarter, lower right straight-on front. Show four genuinely different camera positions, never flip or repeat a view. Keep the same build, studio, lighting, exposure, camera height and relative vehicle scale throughout. No captions, graphics, or text overlays.
+Edit the first image in place and deliver one PNG with exactly {{view_count}} photographed view(s). If it is one photo, deliver one photo with no grid. If it is a sheet, keep its existing panels, order, viewing angles and framing. Apply the same build and studio lighting in each panel. Do not generate any extra angle: if the first image does not show the back of the car, the output must not show it either. No captions, graphics, or text overlays.
 
 ## Preview
 
-Deliver one landscape studio photograph from the viewing angle nearest the first photo; keep the car large in frame. No captions, graphics, or text overlays.
+Deliver one studio photograph from the first photo's exact viewing angle. Keep the same visible parts of the car; do not turn it to show an unseen side. No captions, graphics, or text overlays.
 
 ## Selected changes
 
