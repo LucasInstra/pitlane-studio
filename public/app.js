@@ -29,6 +29,10 @@ let vehicleRecognition = false;
 let detectingVehicle = false;
 let vehicleDetected = false;
 let bodyTouched = false;
+let photosMismatch = false;
+let photosOverride = false;
+// A conservative gate: a false block is worse than a missed warning, so only a strong answer flips it.
+const SAME_MODEL_MIN = 0.35;
 let acceptsWebp = true;
 let engineMessage = 'Checking render engine…';
 let rendering = null;
@@ -364,7 +368,8 @@ function updateControls(message) {
   byId('final-views').disabled = busy;
   byId('body-style').disabled = byId('vehicle-name').disabled = Boolean(rendering);
   byId('detect-vehicle').disabled = busy || detectingVehicle || !photo;
-  renderButton.disabled = busy || !renderingEnabled || !photo || !changes;
+  byId('keep-photos').hidden = !photosMismatch;
+  renderButton.disabled = busy || !renderingEnabled || !photo || !changes || photosMismatch;
   const plan = viewPlan();
   sheetButton.disabled = renderButton.disabled || Boolean(plan?.error);
   byId('render-label').textContent = rendering === 'preview' ? 'Rendering preview…' : 'Render preview';
@@ -379,6 +384,7 @@ function updateControls(message) {
   if (!message) {
     if (!renderingEnabled) message = engineMessage;
     else if (!photo) message = 'Load a client car photo to start.';
+    else if (photosMismatch) message = 'These photos look like different car models. Fix the set or use "They are the same car".';
     else if (!changes) message = 'Select at least one change to render.';
     else {
       // The model is told never to invent an unseen angle, so rear parts need a photo of the rear.
@@ -672,7 +678,6 @@ async function createSourceLayout(files) {
 
 // Any change to the photo set invalidates every render and redraws the list and sheet.
 function photosChanged() {
-  byId('photo-error').textContent = '';
   selectPhotos();
   updateReferenceList();
   clearRenders();
@@ -686,7 +691,14 @@ function removePhoto(index) {
   photoSizes.delete(file);
   angleChoice.delete(file);
   if (mainIndex >= photos.length || index < mainIndex) mainIndex = Math.max(0, mainIndex - 1);
+  photosOverride = false;
   photosChanged();
+  if (photos.length > 1 && vehicleRecognition) void detectVehicle({ checkPhotos: true });
+  else {
+    photosMismatch = false;
+    byId('photo-error').textContent = '';
+    updateControls();
+  }
 }
 
 async function loadPhotos(event) {
@@ -695,6 +707,8 @@ async function loadPhotos(event) {
   if (!files.length) return;
   input.value = '';
   const replaced = input !== byId('more-photos');
+  if (replaced) photosMismatch = false;
+  photosOverride = false;
   byId('photo-error').textContent = '';
   loadingPhoto = true;
   updateControls();
@@ -719,6 +733,7 @@ async function loadPhotos(event) {
       // A name and body filled by detection belong to the replaced photo, not to the new one.
       byId('vehicle-help').textContent = '';
       byId('vehicle-suggestions').hidden = true;
+      byId('vehicle-models').replaceChildren();
       if (vehicleDetected) vehicleName.value = '';
       vehicleDetected = false;
       bodyStyle.value = '';
@@ -738,8 +753,15 @@ async function loadPhotos(event) {
     updateControls();
   }
   // A new car is recognized as soon as its photo lands, when the studio has not typed a name.
-  // Adding another photo of the same car does not detect again; the button below re-runs it.
-  if (loaded && replaced && vehicleRecognition && photo && !vehicleName.value.trim()) void detectVehicle();
+  // Adding a photo keeps the identity but checks that the set still shows one car.
+  if (!loaded || !vehicleRecognition || !photo) return;
+  if (!replaced) {
+    if (photos.length > 1) void detectVehicle({ checkPhotos: true });
+  } else if (!vehicleName.value.trim()) {
+    void detectVehicle();
+  } else if (photos.length > 1) {
+    void detectVehicle({ checkPhotos: true });
+  }
 }
 
 photoInput.addEventListener('change', loadPhotos);
@@ -800,7 +822,7 @@ for (const control of [bodyStyle, vehicleName]) {
 // Vehicle recognition: Jev reads the preview photo and answers the make, model family and body
 // style. A confident answer lands in the editable fields; an ambiguous one becomes buttons, so the
 // studio never gets a wrong car filled in for them.
-async function detectVehicle() {
+async function detectVehicle({ checkPhotos = false } = {}) {
   if (!photo || detectingVehicle) return;
   const target = photo;
   const bodyTouchedBefore = bodyTouched;
@@ -809,17 +831,34 @@ async function detectVehicle() {
   const suggestions = byId('vehicle-suggestions');
   const rendersBefore = renderStarts;
   detectingVehicle = true;
-  button.textContent = 'Reading the car…';
+  button.textContent = checkPhotos ? 'Checking photos…' : 'Reading the car…';
   suggestions.hidden = true;
-  help.classList.remove('error');
-  help.textContent = 'Reading the car with Jev…';
+  if (!checkPhotos) {
+    help.classList.remove('error');
+    help.textContent = 'Reading the car with Jev…';
+  }
   updateControls();
   try {
     const request = new FormData();
     request.set('photo', target);
+    for (const reference of references) request.append('photo', reference);
+    if (checkPhotos) request.set('check', 'photos');
     const response = await fetch('/api/identify-vehicle', { method: 'POST', body: request });
     const result = await response.json();
     if (!response.ok) throw new Error(result?.error || 'The car could not be recognized.');
+    // A quiet photo check only updates the warning; it never touches the identity fields.
+    if (checkPhotos) {
+      photosMismatch = Number(result?.sameModel) < SAME_MODEL_MIN && !photosOverride;
+      if (photosMismatch) {
+        suggestions.hidden = true;
+        help.classList.add('error');
+        help.textContent = 'Different car models in the photo set. The make and model describe the preview photo; fix the set, or keep the photos if Jev is wrong.';
+      } else if (help.classList.contains('error')) {
+        help.classList.remove('error');
+        help.textContent = '';
+      }
+      return;
+    }
     // The studio can switch photos or start a render while the model reads; a late answer must
     // never land on the new photo or wipe a render that already began.
     if (target !== photo) {
@@ -838,20 +877,37 @@ async function detectVehicle() {
       bodyStyle.value = result.body;
       updateProfileArt();
     }
+    showModelOptions(result);
+    photosMismatch = Number(result.sameModel) < SAME_MODEL_MIN && !photosOverride;
     const rival = Array.isArray(result.alternatives) && result.alternatives.length ? Number(result.alternatives[0].probability) || 0 : 0;
+    const mismatchNote = 'Different car models in the photo set. The make and model describe the preview photo; fix the set, or keep the photos if Jev is wrong.';
     if (confidence < 0.6 || confidence - rival < 0.15) {
       // Close call: offer the candidates instead of filling a guess.
       vehicleDetected = false;
-      help.textContent = 'Jev is not sure about the model. Pick the closest one:';
-      showVehicleSuggestions(result);
+      if (photosMismatch) {
+        suggestions.hidden = true;
+        help.classList.add('error');
+        help.textContent = mismatchNote;
+      } else {
+        help.classList.remove('error');
+        help.textContent = 'Jev is not sure about the model. Pick the closest one:';
+        showVehicleSuggestions(result);
+      }
     } else {
       vehicleName.value = result.vehicle.slice(0, MAX_VEHICLE_NAME);
       vehicleDetected = true;
       refreshView();
-      const percent = Math.round(confidence * 100);
-      help.textContent = `${result.vehicle}${result.model ? '' : ' (make only)'} · ${percent}% confidence. Check the make and model before rendering.`;
+      if (photosMismatch) {
+        help.classList.add('error');
+        help.textContent = mismatchNote;
+      } else {
+        help.classList.remove('error');
+        const percent = Math.round(confidence * 100);
+        help.textContent = `${result.vehicle}${result.model ? '' : ' (make only)'} · ${percent}% confidence. Check the make and model before rendering.`;
+      }
     }
   } catch (error) {
+    if (checkPhotos) return;
     suggestions.hidden = true;
     help.classList.add('error');
     help.textContent = error instanceof TypeError ? 'Connection lost. Check the studio server and try again.' : error.message;
@@ -860,6 +916,18 @@ async function detectVehicle() {
     button.textContent = 'Detect from photo';
     updateControls();
   }
+}
+
+// The detected make's model families become a native suggestion list, so a wrong model is one
+// pick away instead of typing the catalog name from memory.
+function showModelOptions(result) {
+  const list = byId('vehicle-models');
+  const options = Array.isArray(result.options) ? result.options : [];
+  list.replaceChildren(...options.map((label) => {
+    const option = document.createElement('option');
+    option.value = `${result.make} ${label}`;
+    return option;
+  }));
 }
 
 // The candidates become one-click buttons, so an ambiguous photo still saves typing.
@@ -894,6 +962,15 @@ function showVehicleSuggestions(result) {
 }
 
 byId('detect-vehicle').addEventListener('click', () => void detectVehicle());
+// The check is a suggestion like the rest of the detection: the studio can overrule it for this set.
+byId('keep-photos').addEventListener('click', () => {
+  photosOverride = true;
+  photosMismatch = false;
+  const help = byId('vehicle-help');
+  help.classList.remove('error');
+  help.textContent = 'Using the photos as they are. Check the make and model before rendering.';
+  updateControls();
+});
 // Typing a name closes the suggestion list; the detected flag stays so a new photo clears it.
 vehicleName.addEventListener('input', () => {
   byId('vehicle-suggestions').hidden = true;

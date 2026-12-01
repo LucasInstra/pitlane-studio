@@ -387,16 +387,27 @@ async function recognizeVehicle(req, res) {
   if (!vehicleRecognitionConfigured) {
     throw new RequestError(503, 'Set OPENCODE_API_KEY in .env and restart to recognize the car from a photo.');
   }
-  const form = await readForm(req, MAX_PHOTO_BYTES + 16 * 1024, 'The upload exceeds the limit for one car photo.', 'Send a car photo to recognize.');
-  const photo = form.get('photo');
-  if (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type) || !photo.size) {
-    throw new RequestError(400, 'Choose a JPEG, PNG or WebP car photo.');
+  const form = await readForm(
+    req,
+    (1 + MAX_REFERENCE_PHOTOS) * MAX_PHOTO_BYTES + 16 * 1024,
+    'The upload exceeds the limit for the photos.',
+    'Send a car photo to recognize.'
+  );
+  const photos = form.getAll('photo');
+  if (!photos.length) throw new RequestError(400, 'Choose a JPEG, PNG or WebP car photo.');
+  if (photos.length > 1 + MAX_REFERENCE_PHOTOS) {
+    throw new RequestError(400, `Choose at most ${1 + MAX_REFERENCE_PHOTOS} photos of the same car.`);
   }
-  if (photo.size > MAX_PHOTO_BYTES) throw new RequestError(413, 'Each photo must be no larger than 8 MB.');
+  for (const photo of photos) {
+    if (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type) || !photo.size) {
+      throw new RequestError(400, 'Choose a JPEG, PNG or WebP car photo.');
+    }
+    if (photo.size > MAX_PHOTO_BYTES) throw new RequestError(413, 'Each photo must be no larger than 8 MB.');
+  }
   const { BODY_STYLES } = await currentCatalog();
   let result;
   try {
-    result = await identifyVehicle({ file: photo, bodyStyles: BODY_STYLES });
+    result = await identifyVehicle({ files: photos, bodyStyles: BODY_STYLES, checkPhotos: form.get('check') === 'photos' });
   } catch (error) {
     if (error.status) throw new RequestError(error.status, error.message);
     throw error;

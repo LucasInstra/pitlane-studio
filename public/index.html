@@ -56,7 +56,7 @@
           <a id="download" class="download" download="pitlane-concept.png">Download PNG</a>
         </div>
         <div class="photo-tools">
-          <div><p class="photo-name" id="photo-name">Client car photos</p><p class="muted" id="photo-detail">JPG, PNG or WebP · up to 8 MB each · up to 4 photos. Whole car in frame, wheels visible.</p></div>
+          <div><p class="photo-name" id="photo-name">Client car photos</p><p class="muted" id="photo-detail">JPG, PNG or WebP · up to 8 MB each · up to 4 photos of the same car. Whole car in frame, wheels visible.</p></div>
           <div class="photo-actions">
             <input type="file" id="more-photos" accept="image/jpeg,image/png,image/webp" class="visually-hidden" multiple hidden>
             <label for="more-photos" class="button secondary" id="add-photos" hidden><span aria-hidden="true">+</span> Add photo</label>
@@ -66,9 +66,11 @@
         </div>
         <div class="vehicle-tools">
           <label>Body style <select id="body-style"></select></label>
-          <label id="vehicle-name-field" hidden>Make and model <small>Optional</small> <input type="text" id="vehicle-name" placeholder="e.g. VW up! TSI 2018" autocomplete="off" spellcheck="false"></label>
+          <label id="vehicle-name-field" hidden>Make and model <small>Optional</small> <input type="text" id="vehicle-name" list="vehicle-models" placeholder="e.g. VW up! TSI 2018" autocomplete="off" spellcheck="false"></label>
+          <datalist id="vehicle-models"></datalist>
           <div class="vehicle-detect" id="vehicle-detect" hidden>
             <button type="button" class="button secondary" id="detect-vehicle">Detect from photo</button>
+            <button type="button" class="button secondary" id="keep-photos" hidden>They are the same car</button>
             <p class="help" id="vehicle-help" role="status"></p>
             <div class="vehicle-suggestions" id="vehicle-suggestions" hidden></div>
           </div>
