@@ -69,13 +69,7 @@ button:disabled, input[type=file]:disabled + label { cursor: default; }
 .masthead-inner { min-height: 65px; }
 .brand { font-size: 1.24rem; font-weight: 850; letter-spacing: -.055em; }
 .brand span { font-weight: 450; margin-left: .28em; }
-.stripes {
-  width: 36px;
-  height: 20px;
-  margin-right: .75rem;
-  transform: skewX(-27deg);
-  background: linear-gradient(90deg, var(--orange) 0 42%, transparent 42% 52%, var(--orange) 52% 77%, transparent 77% 85%, var(--orange) 85%);
-}
+.mark { width: 34px; height: 34px; margin-right: .55rem; }
 .station { gap: .55rem; color: #c3cdc5; }
 .station i { background: var(--orange); width: 7px; height: 7px; border-radius: 50%; }
 .intro { padding: clamp(1.7rem, 4vw, 3.4rem) 0 1.7rem; }

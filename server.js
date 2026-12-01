@@ -38,7 +38,8 @@ const assets = new Map([
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/catalog.js', ['catalog.js', 'text/javascript; charset=utf-8']],
   ['/studio.css', ['studio.css', 'text/css; charset=utf-8']],
-  ['/coupe.svg', ['coupe.svg', 'image/svg+xml']]
+  ['/coupe.svg', ['coupe.svg', 'image/svg+xml']],
+  ['/logo.svg', ['logo.svg', 'image/svg+xml']]
 ]);
 
 class RequestError extends Error {
