@@ -6,16 +6,17 @@ import { categories, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from '
 
 const port = Number(process.env.PORT || 3000);
 const apiKey = process.env.OPENAI_API_KEY?.trim();
-const azureApiKey = process.env.AZURE_OPENAI_API_KEY?.trim();
-const azureResource = process.env.AZURE_OPENAI_RESOURCE?.trim() || '';
-const azureDeployment = process.env.AZURE_OPENAI_DEPLOYMENT?.trim() || '';
+const useMai = ['AZURE_MAI_RESOURCE', 'AZURE_MAI_DEPLOYMENT', 'AZURE_MAI_API_KEY'].some(key => process.env[key]?.trim());
+const prefix = useMai ? 'AZURE_MAI' : 'AZURE_OPENAI';
+const azureApiKey = process.env[`${prefix}_API_KEY`]?.trim();
+const azureResource = process.env[`${prefix}_RESOURCE`]?.trim() || '';
+const azureDeployment = process.env[`${prefix}_DEPLOYMENT`]?.trim() || (useMai ? 'MAI-Image-2.7' : '');
 const useAzure = Boolean(azureResource || azureDeployment || azureApiKey);
 const provider = useAzure ? 'Azure AI Foundry' : 'OpenAI';
 const model = useAzure ? azureDeployment : process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2';
 const imageQuality = process.env.IMAGE_QUALITY?.trim() || 'low';
-const editsUrl = useAzure
-  ? `https://${azureResource}.openai.azure.com/openai/v1/images/edits`
-  : 'https://api.openai.com/v1/images/edits';
+const azureApi = useMai ? `${azureResource}.services.ai.azure.com/mai` : `${azureResource}.openai.azure.com/openai`;
+const editsUrl = useAzure ? `https://${azureApi}/v1/images/edits` : 'https://api.openai.com/v1/images/edits';
 const runCommand = promisify(exec);
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -33,12 +34,12 @@ class RequestError extends Error {
 }
 
 function configurationIssue() {
-  if (!['low', 'medium', 'high'].includes(imageQuality)) {
+  if (!useMai && !['low', 'medium', 'high'].includes(imageQuality)) {
     return 'Set IMAGE_QUALITY to low, medium or high in .env, then restart.';
   }
   if (useAzure) {
     if (!/^[a-z0-9-]+$/i.test(azureResource) || !azureDeployment) {
-      return 'Set AZURE_OPENAI_RESOURCE to the resource subdomain and AZURE_OPENAI_DEPLOYMENT to the deployment name in .env, then restart.';
+      return `Set ${prefix}_RESOURCE to the resource subdomain and ${prefix}_DEPLOYMENT to the deployment name in .env, then restart.`;
     }
   } else if (!apiKey) {
     return 'Preview mode. Configure Azure AI Foundry or an OpenAI API key in .env and restart to enable rendering.';
@@ -132,20 +133,24 @@ async function renderCar(req, res) {
     if (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type) || !photo.size) {
       throw new RequestError(400, 'Choose JPEG, PNG or WebP car photos.');
     }
+    if (useMai && photo.type === 'image/webp') throw new RequestError(415, 'MAI requires JPEG or PNG. Load the WebP in the design bay to convert it.');
     if (photo.size > MAX_PHOTO_BYTES) throw new RequestError(413, 'Each photo must be no larger than 8 MB.');
   }
 
   const edit = new FormData();
   edit.set('prompt', await buildPrompt(form, output));
+  const imageField = useMai || photos.length === 1 ? 'image' : 'image[]';
   photos.forEach((photo, index) => {
     const name = index === 0 ? 'car' : `reference-${index}`;
-    edit.append(photos.length === 1 ? 'image' : 'image[]', photo, `${name}.${photo.type.split('/')[1]}`);
+    edit.append(imageField, photo, `${name}.${photo.type.split('/')[1]}`);
   });
   edit.set('model', model);
-  edit.set('n', '1');
-  edit.set('size', '1536x1024');
-  edit.set('quality', imageQuality);
-  edit.set('output_format', 'png');
+  if (!useMai) {
+    edit.set('n', '1');
+    edit.set('size', '1536x1024');
+    edit.set('quality', imageQuality);
+    edit.set('output_format', 'png');
+  }
 
   let result;
   try {
@@ -156,7 +161,7 @@ async function renderCar(req, res) {
     });
     if (!response.ok) {
       if (useAzure && [401, 403].includes(response.status)) {
-        if (azureApiKey) throw new RequestError(502, 'Azure denied the edit. Check that AZURE_OPENAI_API_KEY belongs to the configured resource and key access is enabled.');
+        if (azureApiKey) throw new RequestError(502, `Azure denied the edit. Check that ${prefix}_API_KEY belongs to the configured resource and key access is enabled.`);
         throw new RequestError(502, 'Azure denied the edit. Check the az login account and its inference access to this Foundry resource.');
       }
       if (useAzure && response.status === 404) throw new RequestError(502, 'Azure could not find this image deployment. Check the resource and deployment names in .env.');
@@ -194,7 +199,7 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'GET' && pathname === '/api/status') {
       const setupMessage = configurationIssue();
-      sendJson(res, 200, { renderingEnabled: !setupMessage, provider, setupMessage });
+      sendJson(res, 200, { renderingEnabled: !setupMessage, provider, model, acceptsWebp: !useMai, setupMessage });
       return;
     }
     const asset = assets.get(pathname);

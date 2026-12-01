@@ -15,6 +15,7 @@ const resultUrls = new Map();
 const viewButtons = document.querySelectorAll('[data-view]');
 let renderingEnabled = false;
 let provider;
+let acceptsWebp = true;
 let engineMessage = 'Checking render engine…';
 let rendering = null;
 let loadingPhoto = false;
@@ -112,6 +113,27 @@ async function photoDimensions(file) {
   }
 }
 
+async function imageForEdit(file) {
+  if (acceptsWebp || file.type !== 'image/webp') return file;
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    // Keep converted photos within the upload limit, including large phone images.
+    const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
+    if (!jpeg || jpeg.size > MAX_PHOTO_BYTES) throw new Error('Could not convert this WebP. Try a JPEG or PNG instead.');
+    return new File([jpeg], 'car.jpg', { type: 'image/jpeg' });
+  } finally {
+    bitmap.close();
+  }
+}
+
 function updateReferenceList() {
   byId('reference-tools').hidden = !photo;
   byId('reference-detail').textContent = references.length ? references.map(file => file.name).join(' · ')
@@ -177,12 +199,12 @@ build.addEventListener('submit', async (event) => {
   const output = event.submitter?.value || 'preview';
   const request = new FormData(build);
   request.set('output', output);
-  request.set('photo', photo);
-  for (const reference of references) request.append('reference', reference);
   rendering = output;
   updateControls(output === 'sheet' ? 'Creating your final studio image…' : 'Creating your studio preview…');
   let message;
   try {
+    request.set('photo', await imageForEdit(photo));
+    for (const reference of references) request.append('reference', await imageForEdit(reference));
     const response = await fetch('/api/render', { method: 'POST', body: request });
     if (!response.ok) {
       const detail = await response.json();
@@ -209,6 +231,7 @@ try {
   const status = await response.json();
   renderingEnabled = status.renderingEnabled;
   provider = status.provider;
+  acceptsWebp = status.acceptsWebp !== false;
   engineMessage = status.setupMessage;
 } catch {
   engineMessage = 'Render engine offline. Restart the studio and refresh.';
