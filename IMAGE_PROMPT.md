@@ -6,7 +6,7 @@ Edit the paragraphs below and keep the headings as written. **Shared** applies t
 
 Edit the exact vehicle visible in the first image. It is the source of truth for framing, perspective and visible surfaces. Additional images are original photographs of the same car for resolving details; a detail crop is not another composition to render.
 
-Trace the photographed silhouette and panel boundaries. In any visible rear, retain the exact tailgate or trunk-lid outline, rear glass and wiper, taillight outline and internal segments, bumper inserts, exhaust openings and badge positions. Keep the same generation, trim, doors, grille, glass, decals, accessories and distinguishing marks. Preserve the photographed paint, wheels, tires and ride height except where explicitly changed below. Never substitute a similar vehicle, mirror asymmetric details, or invent lettering to make an unreadable badge legible.
+Trace the photographed silhouette and panel boundaries. In any visible rear, retain the exact tailgate or trunk-lid outline, rear glass and wiper, taillight outline and internal segments, bumper inserts, exhaust openings and badge positions. Keep the same generation, trim, doors, grille, glass shapes, decals, accessories and distinguishing marks. Preserve the photographed paint, wheels, tires, window tint and ride height except where explicitly changed below. Never substitute a similar vehicle, mirror asymmetric details, or invent lettering to make an unreadable badge legible.
 
 Add nothing the photographs do not show. Every part in the result must be visible in a photograph or be asked for by a numbered change: never add an antenna, roof rails, lamps, badges, a spoiler, trim, stickers or accessories, and never reveal more of the car than the photograph shows, so a lamp, panel or corner that is out of frame or hidden in the photograph stays out of frame or hidden. The only exception is an empty panel that a four-view sheet explicitly asks you to draw.
 
@@ -90,15 +90,15 @@ Add one straight stripe along the lower doors and side sills on each visible sid
 
 ### livery.roof
 
-Make the roof skin gloss black: only the flat top surface of the car, bounded at the front by the top edge of the windshield, at the back by the top edge of the rear glass, and at each side by the roof edge. Seen from the side, the black shows only as a thin band along the very top of the car, above the side windows. Directly under that band, the window frame of every door, its top rail included, keeps exactly the color it has in the photographs, and so do all pillars and window surrounds; the whole door is one door color from its sill to the top of its window frame. The roof stays gloss black even when a new body color is requested.
+Make only the roof panel gloss black, like a black wrap cut exactly at the roof's edges: the flat top surface bounded at the front by the top edge of the windshield, at the back by the top edge of the rear glass, and at each side by the roof edge. Seen from the side, the black shows only as a thin band along the very top of the car, above the side windows. This is not a "floating roof" or blacked-out greenhouse: the pillars stay exactly as photographed, in body color or their original trim. That means the windshield pillars from the roof down to the mirrors, the pillars between the doors, and the rear pillars behind the rear doors, including on a sedan the wide panel that runs from the roof down to the trunk lid. The black never runs down any pillar, never reaches the trunk lid, tailgate or hood, and never thickens into a band above the doors. The window frame of every door, its top rail included, also keeps its photographed color, so each door is one door color from its sill to the top of its window frame. The roof stays gloss black even when a new body color is requested.
 
 ### tint.light
 
-Apply a light smoke tint to the side and rear windows, about 35% light transmission, so the interior is still faintly visible. Keep the windshield clear.
+Tint every side window and the rear glass with a medium smoke film, clearly darker than factory glass: the front door windows, the rear door windows, any small quarter windows and the rear window, all the same shade. Like looking through sunglasses, the seats and headrests are still visible but dim and gray. The windshield stays exactly as photographed.
 
 ### tint.dark
 
-Apply a dark tint to the side and rear windows, about 15% light transmission, so the interior is barely visible. Keep the windshield clear.
+Tint every side window and the rear glass with a deep limousine film: the front door windows, the rear door windows, any small quarter windows and the rear window, all the same near-black smoky shade, the front door windows as dark as the rest. From outside the interior is hidden: no seats, headrests, steering wheel or people show through, only the glossy reflections of the studio on the glass. The windshield stays exactly as photographed.
 
 ### wheels.five-spoke
 
