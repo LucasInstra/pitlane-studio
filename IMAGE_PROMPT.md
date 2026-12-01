@@ -12,7 +12,7 @@ Replace the surroundings with the Pitlane photo studio: seamless neutral light-g
 
 ## Final
 
-Edit the first image in place and deliver one PNG with exactly {{view_count}} photographed view(s). If it is one photo, deliver one photo with no grid. If it is a sheet, keep its existing panels, order, viewing angles and framing. Apply the same build and studio lighting in each panel. Do not generate any extra angle: if the first image does not show the back of the car, the output must not show it either. No captions, graphics, or text overlays.
+Edit the first image in place and deliver one landscape 16:9 PNG with exactly {{view_count}} photographed view(s). Keep the entire composition; use any padding for neutral studio surroundings, without cropping or stretching the car. If it is one photo, deliver one photo with no grid. If it is a sheet, keep its existing panels, order, viewing angles and framing. Apply the same build and studio lighting in each panel. Do not generate any extra angle: if the first image does not show the back of the car, the output must not show it either. No captions, graphics, or text overlays.
 
 ## Preview
 

@@ -2,7 +2,8 @@ import { exec } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { categories, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './public/catalog.js';
+import sharp from 'sharp';
+import { categories, FINAL_FRAME, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './public/catalog.js';
 
 const port = Number(process.env.PORT || 3000);
 const apiKey = process.env.OPENAI_API_KEY?.trim();
@@ -121,6 +122,16 @@ async function buildPrompt(form, output, viewCount) {
   }).join('\n\n');
 }
 
+async function frameFinalPng(bytes) {
+  const image = sharp(bytes);
+  const { format, width, height, orientation } = await image.metadata();
+  if (!['png', 'jpeg', 'webp'].includes(format)) throw new Error('Unsupported raster image.');
+  if (format === 'png' && width === FINAL_FRAME.width && height === FINAL_FRAME.height && (!orientation || orientation === 1)) return bytes;
+  return image.autoOrient().resize(FINAL_FRAME.width, FINAL_FRAME.height, {
+    fit: 'contain', background: FINAL_FRAME.background
+  }).png().toBuffer();
+}
+
 async function renderCar(req, res) {
   const issue = configurationIssue();
   if (issue) throw new RequestError(503, issue);
@@ -148,6 +159,14 @@ async function renderCar(req, res) {
 
   const edit = new FormData();
   edit.set('prompt', await buildPrompt(form, output, 1 + angles.length));
+  if (output === 'sheet') {
+    try {
+      const source = await frameFinalPng(Buffer.from(await photos[0].arrayBuffer()));
+      photos[0] = new Blob([source], { type: 'image/png' });
+    } catch {
+      throw new RequestError(400, 'Could not open the main image for the 16:9 final. Choose it again.');
+    }
+  }
   const imageField = useMai || photos.length === 1 ? 'image' : 'image[]';
   const primaryName = multiView ? 'source-layout' : 'car';
   photos.forEach((photo, index) => {
@@ -189,8 +208,16 @@ async function renderCar(req, res) {
   }
   const image = result?.data?.[0]?.b64_json;
   if (!image) throw new RequestError(502, 'The image service returned no concept. Try again.');
+  let png = Buffer.from(image, 'base64');
+  if (output === 'sheet') {
+    try {
+      png = await frameFinalPng(png);
+    } catch {
+      throw new RequestError(502, 'The image service returned an unreadable final image.');
+    }
+  }
   res.writeHead(200, { 'Content-Type': 'image/png' });
-  res.end(Buffer.from(image, 'base64'));
+  res.end(png);
 }
 
 const server = createServer(async (req, res) => {

@@ -8,5 +8,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "test": "node --test test/photographed-views.test.js"
+  },
+  "dependencies": {
+    "sharp": "0.35.6"
   }
 }

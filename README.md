@@ -8,9 +8,10 @@ A local web prototype for car customization studios. Load the client’s car, ch
 
 ## Open the design bay
 
-Requires **Node.js 22.9+**. There are no package dependencies or build steps. From the repository directory:
+Requires **Node.js 22.9+**. From the repository directory, install the locked dependencies and start the studio:
 
 ```sh
+npm ci
 npm start
 ```
 
@@ -38,7 +39,7 @@ For authentication, either set `AZURE_MAI_API_KEY` to a key from that resource o
 Restart `npm start`, load the primary photo and select at least one change. To show another angle, add a full-car photo from that angle and check it under **Include these photos as final views**. You can add up to three extra photos of the same car (8 MB each). Leave close-ups unchecked: they provide details, not extra panels.
 
 - **Render preview** edits the main photo at its original angle, with studio lighting and background.
-- **Render final** with no extra views edits the main photo in place. For multiple views, the browser first arranges the chosen photos into a sheet without cropping, flipping or stretching them. That sheet is the first image sent to the model; the original photos follow for detail. **Source views** shows the unedited sheet for comparison with the final. Check the hatch, taillights, bumper and other identifying details before showing a concept to a client. Even a photographed angle can drift in a generative edit.
+- **Render final** delivers a **1920 × 1080 (16:9) PNG** for one to four photographed views. A single photo fits inside the landscape frame; for multiple views, the browser arranges the chosen photos into a widescreen sheet. Photos are centered with neutral padding where needed, never cropped, flipped or stretched to fit. **Source views** shows the unedited multi-view sheet for comparison with the final. Check the hatch, taillights, bumper and other identifying details before showing a concept to a client. Even a photographed angle can drift in a generative edit.
 
 Each button makes **one billable image edit**. The multi-view layout and extra photos add image-input tokens. Photos stay in the browser until rendering; the local server forwards the inputs and build sheet to the configured provider. Credentials stay server-side. Preview and final remain available to compare and download until you change the build or photos or close the tab.
 

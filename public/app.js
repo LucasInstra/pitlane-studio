@@ -1,4 +1,4 @@
-import { categories, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './catalog.js';
+import { categories, FINAL_FRAME, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './catalog.js';
 
 const byId = (id) => document.getElementById(id);
 const options = byId('options');
@@ -65,8 +65,8 @@ function updateControls(message) {
   byId('render-label').textContent = rendering === 'preview' ? 'Rendering preview…' : 'Render preview';
   byId('sheet-label').textContent = rendering === 'sheet' ? 'Rendering final…' : 'Render final';
   const views = 1 + selectedAngles().length;
-  byId('layout-help').textContent = views === 1 ? 'Final: the main photo’s angle only. Add and select a real rear photo to include a rear view.'
-    : `Final: ${views} photographed views in one PNG, using one image edit.`;
+  byId('layout-help').textContent = views === 1 ? '16:9 final: the main photo’s angle only. Add and select a real rear photo to include a rear view.'
+    : `16:9 final: ${views} photographed views in one PNG, using one image edit.`;
   if (!message) {
     if (!renderingEnabled) message = engineMessage;
     else if (!photo) message = 'Load a client car photo to start.';
@@ -172,36 +172,35 @@ function selectedAngles() {
 // Give the editor real pixels at every requested camera angle rather than a list of views to invent.
 async function createSourceLayout(files) {
   const split = files.length === 4 ? 2 : 1;
-  const rows = [files.slice(0, split), files.slice(split)];
-  const width = files.length === 2 ? 1280 : 1920;
+  const rows = files.length === 2 ? [files] : [files.slice(0, split), files.slice(split)];
+  const { width, height, background } = FINAL_FRAME;
   const gap = 4;
-  const heights = rows.map(row => Math.round(width / row.length / 1.6));
+  const cellHeight = (height - gap * (rows.length - 1)) / rows.length;
   const canvas = document.createElement('canvas');
   canvas.width = width;
-  canvas.height = heights[0] + gap + heights[1];
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   let y = 0;
-  for (const [index, row] of rows.entries()) {
-    const height = heights[index];
+  for (const row of rows) {
     const cellWidth = (width - gap * (row.length - 1)) / row.length;
     let x = 0;
     for (const file of row) {
       const bitmap = await createImageBitmap(file);
       try {
-        const scale = Math.min(cellWidth / bitmap.width, height / bitmap.height);
+        const scale = Math.min(cellWidth / bitmap.width, cellHeight / bitmap.height);
         const w = bitmap.width * scale;
         const h = bitmap.height * scale;
-        ctx.fillStyle = '#e6e6e6';
-        ctx.fillRect(x, y, cellWidth, height);
-        ctx.drawImage(bitmap, x + (cellWidth - w) / 2, y + (height - h) / 2, w, h);
+        ctx.fillStyle = background;
+        ctx.fillRect(x, y, cellWidth, cellHeight);
+        ctx.drawImage(bitmap, x + (cellWidth - w) / 2, y + (cellHeight - h) / 2, w, h);
       } finally {
         bitmap.close();
       }
       x += cellWidth + gap;
     }
-    y += height + gap;
+    y += cellHeight + gap;
   }
   const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.94));
   if (!jpeg || jpeg.size > MAX_PHOTO_BYTES) throw new Error('Could not prepare this photo layout. Try smaller photos.');
