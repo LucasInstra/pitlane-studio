@@ -1,6 +1,6 @@
 # Pitlane Studio
 
-A local web prototype for car customization studios. Load the client’s car, choose body color, paint finish, wheels and ride height, then render the proposed build in a consistent neutral-gray studio. A preview uses the main photo’s angle. A final uses one to four **photographed** views of the client’s car.
+A local web prototype for car customization studios. Load the client’s car, pick parts in the garage menu (paint and body, wheels, body kit, stance), then render the proposed build in a consistent neutral-gray studio. A preview uses the main photo’s angle. A final uses the client’s photos, or, with **Four views**, a 2×2 sheet where the studio sets each photo’s angle and the model draws the missing angles, each one once.
 
 [Compare a source sheet and its live MAI final](examples/photographed-views-comparison.jpg): the two blue views on the left are demo inputs; the green views on the right are the requested paint change. The earlier [MAI Image 2.7](examples/mai-image-2.7-studio-sheet.jpg) and [GPT Image 2](examples/studio-sheet.jpg) examples extrapolated four angles from one drawing.
 
@@ -36,7 +36,7 @@ For authentication, either set `AZURE_MAI_API_KEY` to a key from that resource o
 
 **GPT Image alternative:** Existing `AZURE_OPENAI_RESOURCE`, `AZURE_OPENAI_DEPLOYMENT`, and optional `AZURE_OPENAI_API_KEY` configurations still use Azure OpenAI when the MAI settings are blank. For direct OpenAI, leave all Azure settings blank and set `OPENAI_API_KEY`; `OPENAI_IMAGE_MODEL` defaults to `gpt-image-2`. `IMAGE_QUALITY` applies only to GPT Image and defaults to `low`.
 
-Restart `npm start`, load the primary photo and select at least one change. To show another angle, add a full-car photo from that angle and check it under **Include these photos as final views**. You can add up to three extra photos of the same car (8 MB each). Leave close-ups unchecked: they provide details, not extra panels.
+Restart `npm start`, load one to four photos of the same car with **Load photos** (8 MB each) and select at least one change. One photo gives a final in that photo's own framing. With several, choose the preview photo in the list, then pick **Your photos** (every photo becomes a 16:9 tile in the final) or **Four views** (set each photo's camera angle; the model draws the missing angles of a 2×2 sheet).
 
 - **Render preview** edits the main photo at its original angle, with studio lighting and background.
 - **Render final** delivers a **1920 × 1080 (16:9) PNG** for one to four photographed views. A single photo fits inside the landscape frame; for multiple views, the browser arranges the chosen photos into a widescreen sheet. Photos are centered with neutral padding where needed, never cropped, flipped or stretched to fit. **Source views** shows the unedited multi-view sheet for comparison with the final. Check the hatch, taillights, bumper and other identifying details before showing a concept to a client. Even a photographed angle can drift in a generative edit.
