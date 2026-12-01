@@ -56,6 +56,14 @@ async function captureRender(files, output, panels) {
   return { edit, png: Buffer.from(await response.arrayBuffer()) };
 }
 
+test('the design bay assets, favicon included, are served', async () => {
+  for (const [path, type] of [['/', 'text/html'], ['/logo.svg', 'image/svg+xml'], ['/coupe.svg', 'image/svg+xml']]) {
+    const response = await fetch(new URL(path, url));
+    assert.equal(response.status, 200, path);
+    assert.ok(response.headers.get('content-type').startsWith(type), path);
+  }
+});
+
 test('every build-sheet option has prompt wording and every part sits in a menu group', async () => {
   const markdown = await readFile(new URL('../IMAGE_PROMPT.md', import.meta.url), 'utf8');
   // Same split as the server: heading, then the text up to the next heading.
