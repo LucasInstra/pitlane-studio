@@ -195,6 +195,8 @@ test('the body style and make anchor the car in every prompt, and the free-text 
   const prompt = async (fields) => (await captureRender([['photo', 'red']], 'preview', [], fields)).edit.prompt;
   const detected = await prompt({});
   assert.ok(detected.includes('Identify the body style'), 'without a choice the model reads the body style');
+  const empty = await prompt({ body: '' });
+  assert.ok(empty.includes('Identify the body style'), 'an empty choice also reads the body style');
   assert.ok(detected.includes('never look like a toy'), 'proportions are always protected');
   assert.ok(detected.includes('including the mirror caps'), 'a new body color covers every body-colored part');
   assert.ok(detected.includes('never add an antenna'), 'parts the photos do not show are never added');

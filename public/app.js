@@ -108,7 +108,9 @@ const profileArt = {
 };
 const profileCards = [];
 function updateProfileArt() {
-  for (const { art, draw } of profileCards) art.innerHTML = draw(bodyStyle.value);
+  // The empty default shows sedan diagrams until the user picks a body style.
+  const profile = bodyStyle.value || 'sedan';
+  for (const { art, draw } of profileCards) art.innerHTML = draw(profile);
 }
 
 const icons = {
@@ -676,10 +678,13 @@ async function previewLayout() {
 for (const input of document.querySelectorAll('input[name=plan]')) input.addEventListener('change', previewLayout);
 
 // Vehicle identity: body style and optional make and model, sent with every render.
+// The empty choice is intentional: without one, the model reads the style from the photos.
+const stylePlaceholder = new Option('Select body style', '');
+bodyStyle.add(stylePlaceholder);
 for (const { id, label, hidden } of BODY_STYLES) {
   if (id !== 'auto' && !hidden) bodyStyle.add(new Option(label, id));
 }
-bodyStyle.value = 'coupe';
+bodyStyle.value = '';
 updateProfileArt();
 bodyStyle.addEventListener('change', updateProfileArt);
 vehicleName.maxLength = MAX_VEHICLE_NAME;

@@ -153,7 +153,7 @@ function describePanels(plan) {
 // shape, which matters most in generated panels. The name is free text, so only plain name
 // characters reach the prompt, quoted and labeled as a name so it cannot read as an instruction.
 function describeVehicle(form, { BODY_STYLES, MAX_VEHICLE_NAME }) {
-  const style = BODY_STYLES.find(({ id }) => id === (form.get('body') ?? 'auto'));
+  const style = BODY_STYLES.find(({ id }) => id === (form.get('body') || 'auto'));
   if (!style) throw new RequestError(400, 'Choose a valid body style.');
   const name = String(form.get('vehicle') ?? '').replace(/[^\p{L}\p{N} .,'!&+()/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_VEHICLE_NAME);
   const lines = [];
