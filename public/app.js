@@ -23,6 +23,10 @@ const sampleVehicle = {
   alt: 'Factory-stock red Mazda RX-7 FD, shown from the front three-quarter angle'
 };
 let renderingEnabled = false;
+let vehicleRecognition = false;
+let detectingVehicle = false;
+let vehicleDetected = false;
+let bodyTouched = false;
 let acceptsWebp = true;
 let engineMessage = 'Checking render engine…';
 let rendering = null;
@@ -312,6 +316,7 @@ function updateControls(message) {
   photoInput.disabled = byId('more-photos').disabled = busy;
   byId('final-views').disabled = busy;
   byId('body-style').disabled = byId('vehicle-name').disabled = Boolean(rendering);
+  byId('detect-vehicle').disabled = busy || detectingVehicle || !photo;
   renderButton.disabled = busy || !renderingEnabled || !photo || !changes;
   const plan = viewPlan();
   sheetButton.disabled = renderButton.disabled || Boolean(plan?.error);
@@ -464,9 +469,17 @@ function selectedAngles() {
   return photos.length > 1 ? references : [];
 }
 
+// The optional make and model tools only make sense with a photo loaded, and the detect button
+// only when the studio has a decision model configured.
+function updateVehicleTools() {
+  byId('vehicle-name-field').hidden = !photo;
+  byId('vehicle-detect').hidden = !photo || !vehicleRecognition;
+  if (!photo) byId('vehicle-suggestions').hidden = true;
+}
+
 // One row per photo: thumbnail, name, preview choice, camera angle (Four views) and remove.
 function updateReferenceList() {
-  byId('vehicle-name-field').hidden = !photo;
+  updateVehicleTools();
   byId('final-views').hidden = photos.length < 2;
   angleOptions.replaceChildren();
   if (photos.length < 2) return;
@@ -611,12 +624,14 @@ async function loadPhotos(event) {
   const files = Array.from(input.files);
   if (!files.length) return;
   input.value = '';
+  const replaced = input !== byId('more-photos');
   byId('photo-error').textContent = '';
   loadingPhoto = true;
   updateControls();
+  let loaded = false;
   try {
     // Load photos replaces the set; Add photo appends to it. Either way the car has at most four.
-    const adding = input === byId('more-photos');
+    const adding = !replaced;
     const limit = 1 + MAX_REFERENCE_PHOTOS;
     if ((adding ? photos.length : 0) + files.length > limit) {
       throw new Error(adding ? `Up to ${limit} photos per car: add at most ${limit - photos.length} more.` : `Choose at most ${limit} photos of the same car.`);
@@ -631,18 +646,30 @@ async function loadPhotos(event) {
       angleChoice.clear();
       photos = files;
       mainIndex = 0;
+      // A name and body filled by detection belong to the replaced photo, not to the new one.
+      byId('vehicle-help').textContent = '';
+      byId('vehicle-suggestions').hidden = true;
+      if (vehicleDetected) vehicleName.value = '';
+      vehicleDetected = false;
+      bodyStyle.value = '';
+      bodyTouched = false;
+      updateProfileArt();
     }
     files.forEach((file, index) => {
       photoUrls.set(file, URL.createObjectURL(file));
       photoSizes.set(file, sizes[index]);
     });
     photosChanged();
+    loaded = true;
   } catch (error) {
     byId('photo-error').textContent = error.name === 'InvalidStateError' ? 'This photo could not be opened.' : error.message;
   } finally {
     loadingPhoto = false;
     updateControls();
   }
+  // A new car is recognized as soon as its photo lands, when the studio has not typed a name.
+  // Adding another photo of the same car does not detect again; the button below re-runs it.
+  if (loaded && replaced && vehicleRecognition && photo && !vehicleName.value.trim()) void detectVehicle();
 }
 
 photoInput.addEventListener('change', loadPhotos);
@@ -694,10 +721,113 @@ bodyStyle.addEventListener('change', updateProfileArt);
 vehicleName.maxLength = MAX_VEHICLE_NAME;
 for (const control of [bodyStyle, vehicleName]) {
   control.addEventListener('change', () => {
+    if (control === bodyStyle) bodyTouched = true;
     clearRenders(['preview', 'sheet']);
     updateControls();
   });
 }
+
+// Vehicle recognition: Jev reads the preview photo and answers the make, model family and body
+// style. A confident answer lands in the editable fields; an ambiguous one becomes buttons, so the
+// studio never gets a wrong car filled in for them.
+async function detectVehicle() {
+  if (!photo || detectingVehicle) return;
+  const target = photo;
+  const bodyTouchedBefore = bodyTouched;
+  const button = byId('detect-vehicle');
+  const help = byId('vehicle-help');
+  const suggestions = byId('vehicle-suggestions');
+  const rendersBefore = renderStarts;
+  detectingVehicle = true;
+  button.textContent = 'Reading the car…';
+  suggestions.hidden = true;
+  help.classList.remove('error');
+  help.textContent = 'Reading the car with Jev…';
+  updateControls();
+  try {
+    const request = new FormData();
+    request.set('photo', target);
+    const response = await fetch('/api/identify-vehicle', { method: 'POST', body: request });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result?.error || 'The car could not be recognized.');
+    // The studio can switch photos or start a render while the model reads; a late answer must
+    // never land on the new photo or wipe a render that already began.
+    if (target !== photo) {
+      help.textContent = 'The photo changed. Use Detect from photo to read the new one.';
+      return;
+    }
+    if (renderStarts !== rendersBefore) {
+      help.textContent = '';
+      return;
+    }
+    if (typeof result?.vehicle !== 'string' || !result.vehicle) throw new Error('The car could not be recognized.');
+    const confidence = Number.isFinite(result.confidence) ? result.confidence : 0;
+    // The body style is its own answer, so a replaced photo updates the type even when the model
+    // family is ambiguous. A body the studio picked while Jev was reading is left alone.
+    if (result.body && !bodyTouchedBefore && !bodyTouched) {
+      bodyStyle.value = result.body;
+      updateProfileArt();
+    }
+    const rival = Array.isArray(result.alternatives) && result.alternatives.length ? Number(result.alternatives[0].probability) || 0 : 0;
+    if (confidence < 0.6 || confidence - rival < 0.15) {
+      // Close call: offer the candidates instead of filling a guess.
+      vehicleDetected = false;
+      help.textContent = 'Jev is not sure about the model. Pick the closest one:';
+      showVehicleSuggestions(result);
+    } else {
+      vehicleName.value = result.vehicle.slice(0, MAX_VEHICLE_NAME);
+      vehicleDetected = true;
+      clearRenders(['preview', 'sheet']);
+      const percent = Math.round(confidence * 100);
+      help.textContent = `${result.vehicle}${result.model ? '' : ' (make only)'} · ${percent}% confidence. Check the make and model before rendering.`;
+    }
+  } catch (error) {
+    suggestions.hidden = true;
+    help.classList.add('error');
+    help.textContent = error instanceof TypeError ? 'Connection lost. Check the studio server and try again.' : error.message;
+  } finally {
+    detectingVehicle = false;
+    button.textContent = 'Detect from photo';
+    updateControls();
+  }
+}
+
+// The candidates become one-click buttons, so an ambiguous photo still saves typing.
+function showVehicleSuggestions(result) {
+  const box = byId('vehicle-suggestions');
+  const options = [{ label: result.vehicle, probability: result.confidence }];
+  for (const alternative of Array.isArray(result.alternatives) ? result.alternatives : []) {
+    if (!alternative || typeof alternative.label !== 'string') continue;
+    options.push({
+      label: result.model ? `${result.make} ${alternative.label}` : alternative.label,
+      probability: alternative.probability
+    });
+  }
+  box.replaceChildren(...options.map(({ label, probability }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button secondary';
+    button.textContent = `${label} (${Math.round((Number(probability) || 0) * 100)}%)`;
+    button.addEventListener('click', () => {
+      vehicleName.value = label.slice(0, MAX_VEHICLE_NAME);
+      vehicleDetected = true;
+      box.hidden = true;
+      const help = byId('vehicle-help');
+      help.classList.remove('error');
+      help.textContent = `${label} selected. Check the make and model before rendering.`;
+      clearRenders(['preview', 'sheet']);
+      updateControls();
+    });
+    return button;
+  }));
+  box.hidden = false;
+}
+
+byId('detect-vehicle').addEventListener('click', () => void detectVehicle());
+// Typing a name closes the suggestion list; the detected flag stays so a new photo clears it.
+vehicleName.addEventListener('input', () => {
+  byId('vehicle-suggestions').hidden = true;
+});
 
 options.addEventListener('change', () => {
   // The source sheet does not depend on the parts, so it stays available.
@@ -812,9 +942,11 @@ try {
   if (!response.ok) throw new Error();
   const status = await response.json();
   renderingEnabled = status.renderingEnabled;
+  vehicleRecognition = status.vehicleRecognition === true;
   acceptsWebp = status.acceptsWebp !== false;
   engineMessage = status.setupMessage;
 } catch {
   engineMessage = 'Render engine offline. Restart the studio and refresh.';
 }
+updateVehicleTools();
 updateControls();

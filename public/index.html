@@ -67,6 +67,11 @@
         <div class="vehicle-tools">
           <label>Body style <select id="body-style"></select></label>
           <label id="vehicle-name-field" hidden>Make and model <small>Optional</small> <input type="text" id="vehicle-name" placeholder="e.g. VW up! TSI 2018" autocomplete="off" spellcheck="false"></label>
+          <div class="vehicle-detect" id="vehicle-detect" hidden>
+            <button type="button" class="button secondary" id="detect-vehicle">Detect from photo</button>
+            <p class="help" id="vehicle-help" role="status"></p>
+            <div class="vehicle-suggestions" id="vehicle-suggestions" hidden></div>
+          </div>
         </div>
         <!-- Shown with two or more photos: the final uses the client's photos, or a 2×2 sheet where the model draws the missing angles. -->
         <fieldset class="final-views" id="final-views" hidden>

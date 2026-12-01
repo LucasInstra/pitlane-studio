@@ -1,0 +1,519 @@
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+
+// Optional vehicle recognition. The studio sends the client's photo to Jev, a System One decision
+// model on OpenCode Go, and gets typed answers back: the make, the model family and the body style.
+// The choice lists come from the FIPE catalog (Brazil), which is free and needs no key.
+const decisionKey = (process.env.OPENCODE_API_KEY || '').trim();
+const decisionUrl = process.env.VEHICLE_DECISION_URL?.trim() || 'https://opencode.ai/inference/go/systemone/v1/systemone';
+const decisionModel = process.env.VEHICLE_DECISION_MODEL?.trim() || 'jev-1.14';
+const catalogBase = (process.env.VEHICLE_CATALOG_URL?.trim() || 'https://fipe.parallelum.com.br/api/v1/carros').replace(/\/+$/, '');
+// A second, independent catalog service. The free FIPE endpoints throttle anonymous traffic; when
+// the first one answers 429 the studio still gets the same brand codes and model names from here.
+const fallbackSetting = process.env.VEHICLE_CATALOG_FALLBACK_URL?.trim();
+const fallbackBase = fallbackSetting === 'off' ? '' : (fallbackSetting || 'https://brasilapi.com.br/api/fipe').replace(/\/+$/, '');
+// A local snapshot of the catalog, written by `npm run refresh-catalog`. When it exists the studio
+// never calls the catalog API, so rate limits and offline use stop mattering.
+const catalogFileSetting = process.env.VEHICLE_CATALOG_FILE?.trim();
+export const catalogFilePath = catalogFileSetting === 'off'
+  ? ''
+  : catalogFileSetting
+    ? resolve(catalogFileSetting)
+    : fileURLToPath(new URL('./.cache/fipe-catalog.json', import.meta.url));
+
+export const vehicleRecognitionConfigured = Boolean(decisionKey);
+export const vehicleRecognitionModel = decisionModel;
+
+// The decision API takes JPEG or PNG, 280 to 1568 pixels per side. Photos are resized here so a
+// phone photo of any size is accepted.
+const PHOTO_MAX = 1568;
+const PHOTO_MIN = 280;
+const MAKES_TTL = 12 * 60 * 60 * 1000;
+const MODELS_TTL = 6 * 60 * 60 * 1000;
+// Below these answers the studio says it could not recognize the car instead of filling a guess.
+const MIN_CAR = 0.5;
+const MIN_MAKE = 0.25;
+const MIN_MODEL = 0.25;
+const MIN_BODY = 0.7;
+const MAX_OPTIONS = 255;
+
+// Errors carry the HTTP status the route returns, the same way RequestError does in server.js.
+class VehicleError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// FIPE names carry trim and engine words after the model ("GOL SPECIAL 1.0", "ONIX HATCH 100
+// Anos 1.0"). The model is the first word, except for a letter code plus a bare number ("C 200",
+// "RX 7"), where the number belongs to the name. Grouping by this base keeps every model in the
+// question: a make can list 300 trims that collapse into a handful of families.
+const TRIM_WORDS = new Set([
+  'GLS', 'GLX', 'GLI', 'GL', 'GTI', 'GT', 'EX', 'EXL', 'LX', 'LE', 'SE', 'SEL', 'XLS', 'XEI', 'XLE', 'XLX',
+  'LS', 'LT', 'LTZ', 'DLX', 'DL', 'CL', 'CD', 'CS', 'CE', 'DX', 'PREMIUM', 'AUT', 'AUTOMATICO', 'MEC',
+  'SPECIAL', 'COMPLETE', 'COMFORT', 'COMFORTLINE', 'HIGHLINE', 'TRENDLINE', 'DRIVE', 'TREKKING',
+  'ATTRACTIVE', 'AUDACE', 'IMPETUS', 'TRIBUTO', 'ENDURANCE', 'FREEDOM', 'LONGITUDE', 'S', 'SL', 'SLE',
+  'ACTIV', 'EUV', 'PRO', 'LIMITED', 'SIGNATURE', 'CUSTOM', 'PRIME', 'STREET', 'XTREME', 'AWD', 'FLEX',
+  'TURBO', 'SED', 'SEDAN', 'HATCH', 'COUPE', 'FURGAO', 'JIPE', 'PICKUP', 'CAB'
+]);
+// Names whose model is two or three words in the catalog ("Grand Siena", "Land Cruiser", "New
+// Beetle"). Every other family is the first word alone, so trims never leak into the label.
+const EXTENDED_GROUPS = new Set(['CLUB', 'DEL', 'GRAND', 'LAND', 'NEW', 'RANGE', 'SANTA', 'SPACE']);
+
+function words(name) {
+  return String(name).trim().toUpperCase().split(/\s+/).filter(Boolean)
+    .map((word) => word.replace(/[/.]+$/u, ''));
+}
+
+export function modelGroup(name) {
+  const tokens = words(name);
+  if (!tokens.length) return '';
+  const [first, second = ''] = tokens;
+  const secondName = second.split(/[^\p{L}]+/u).find(Boolean) ?? '';
+  let key = first;
+  // "C 200", "RX 7", "A 10": the number completes the model name.
+  if (/^\p{Lu}{1,3}$/u.test(first) && /^\d{1,3}$/.test(second)) key = `${first} ${second}`;
+  // "Santa Fe" and "Santa Cruz" are different cars; keep the shared second word in the key so
+  // they never collapse into a label like "Santa". A second word such as "FE/GLS" is read by its
+  // first part, so a catalog quirk does not split the model.
+  else if (EXTENDED_GROUPS.has(first) && secondName && !/\d/.test(second) && !isTrim(secondName)) {
+    key = `${first} ${secondName}`;
+  }
+  return normalizeGroup(key);
+}
+
+// Land Rover's catalog abbreviates the same family several ways; fold them into one option.
+const MODEL_ALIASES = {
+  'RANGE R': 'RANGE ROVER',
+  'RANGE.R': 'RANGE ROVER',
+  'NEW RANGE': 'RANGE ROVER'
+};
+
+function normalizeGroup(key) {
+  if (MODEL_ALIASES[key]) return MODEL_ALIASES[key];
+  if (/^DISCOVERY\d*$/.test(key)) return 'DISCOVERY';
+  if (/^DEF(?:E|ENDER| 90)?$/.test(key)) return 'DEFENDER';
+  return key;
+}
+
+function isTrim(word) {
+  return word.split(/[^\p{L}]+/u).some((part) => part && TRIM_WORDS.has(part));
+}
+
+// The label starts with the group key. Only a known multiword name may take one or two more
+// words, and never a trim or an engine figure.
+export function modelGroupLabel(group, names) {
+  const key = words(group);
+  const list = names.map(words).filter((tokens) => tokens.length);
+  if (!list.length) return '';
+  const kept = key.slice();
+  if (EXTENDED_GROUPS.has(key[0])) {
+    while (kept.length < 3) {
+      const candidate = list[0][kept.length];
+      if (!candidate || /\d/.test(candidate) || isTrim(candidate)) break;
+      if (!list.every((tokens) => tokens[kept.length] === candidate)) break;
+      kept.push(candidate);
+    }
+  }
+  return prettyFamily(kept.join(' '));
+}
+
+function titlePart(part) {
+  // Two-letter and single-letter segments are acronyms: CR-V stays CR-V, T-CROSS becomes T-Cross.
+  if (part.length <= 2 && /^\p{Lu}+$/u.test(part)) return part;
+  return part.charAt(0).toLocaleUpperCase('pt-BR') + part.slice(1).toLocaleLowerCase('pt-BR');
+}
+
+export function prettyModel(name) {
+  return String(name).trim().split(/\s+/).filter(Boolean)
+    .map((word) => (/\d/.test(word) ? word : word.split('-').map(titlePart).join('-')))
+    .join(' ');
+}
+
+// FIPE writes "RX 7"; the manufacturer writes "RX-7". Only these two-letter sports codes use a
+// hyphen; Mercedes writes "C 200" with a space, so that stays as it is.
+const HYPHENATED_CODES = new Set(['RX', 'MX', 'MR']);
+
+export function prettyFamily(family) {
+  const pretty = prettyModel(family);
+  const [code] = family.split(' ');
+  return /^\p{Lu}{1,3} \d{1,3}$/u.test(family) && HYPHENATED_CODES.has(code) ? pretty.replace(' ', '-') : pretty;
+}
+
+const MAKE_OVERRIDES = {
+  'GM - Chevrolet': 'Chevrolet',
+  'VW - VolksWagen': 'Volkswagen',
+  'Kia Motors': 'Kia',
+  'Caoa Chery/Chery': 'Chery',
+  'Caoa Chery': 'Chery',
+  'Caoa Changan': 'Changan',
+  Mclaren: 'McLaren'
+};
+const MAKE_ACRONYMS = {
+  MG: 'MG', BYD: 'BYD', GWM: 'GWM', JAC: 'JAC', GAC: 'GAC', BMW: 'BMW', MINI: 'MINI', RAM: 'RAM',
+  TAC: 'TAC', IVECO: 'IVECO', BAIC: 'BAIC', NETA: 'NETA', SERES: 'SERES', RELY: 'RELY', CHANA: 'CHANA',
+  ZEEKR: 'ZEEKR', LIFAN: 'LIFAN', FOTON: 'FOTON', HAFEI: 'Hafei', JINBEI: 'Jinbei', DFSK: 'DFSK',
+  'GREAT WALL': 'Great Wall'
+};
+
+export function prettyMake(name) {
+  const trimmed = String(name).trim();
+  if (MAKE_OVERRIDES[trimmed]) return MAKE_OVERRIDES[trimmed];
+  const acronym = MAKE_ACRONYMS[trimmed.toUpperCase()];
+  if (acronym) return acronym;
+  return trimmed.split(/\s+/).map((word) => word.split('-').map(titlePart).join('-')).join(' ');
+}
+
+// Groups a make's raw FIPE names into model families. Every name lands in a group, and every
+// group gets a label; a catalog with hundreds of trims collapses into a handful of options.
+export function groupFamilies(names) {
+  const groups = new Map();
+  for (const name of names) {
+    const value = String(name ?? '').trim();
+    const group = modelGroup(value);
+    if (!group) continue;
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(value);
+  }
+  const labels = [];
+  for (const [group, members] of groups) {
+    const label = modelGroupLabel(group, members);
+    if (label) labels.push(label);
+  }
+  if (labels.length !== groups.size) throw new Error('Two model groups produced the same label.');
+  return labels.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+async function getJson(url) {
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(10_000)
+    });
+  } catch {
+    throw new VehicleError(502, 'Could not load the car catalog. Check the connection and try again.');
+  }
+  if (response.status === 429) throw new VehicleError(429, 'The car catalog rate limit was reached. Try again in a minute.');
+  if (!response.ok) throw new VehicleError(502, `The car catalog answered ${response.status}. Try again in a moment.`);
+  try {
+    return await response.json();
+  } catch {
+    throw new VehicleError(502, 'The car catalog returned unreadable data. Try again.');
+  }
+}
+
+let makesCache;
+const familiesCache = new Map();
+let localCatalog;
+
+// Read once per process. A missing, unreadable or partial file simply falls back to the API.
+async function loadLocalCatalog() {
+  if (localCatalog !== undefined) return localCatalog;
+  if (!catalogFilePath) {
+    localCatalog = null;
+    return localCatalog;
+  }
+  try {
+    const data = JSON.parse(await readFile(catalogFilePath, 'utf8'));
+    const map = new Map();
+    for (const entry of Array.isArray(data?.makes) ? data.makes : []) {
+      const code = String(entry?.code ?? '');
+      const name = prettyMake(entry?.name ?? '');
+      const models = Array.isArray(entry?.models) ? entry.models.map((model) => String(model ?? '')).filter(Boolean) : [];
+      if (/^\d+$/.test(code) && name && models.length) map.set(code, { code, name, models });
+    }
+    localCatalog = map.size ? map : null;
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn(`Local car catalog ignored: ${error.message}`);
+    localCatalog = null;
+  }
+  return localCatalog;
+}
+
+async function fetchMakesOnline() {
+  const fromFipe = (rows) => rows.map((row) => ({ code: String(row?.codigo ?? ''), name: prettyMake(row?.nome ?? '') }))
+    .filter((make) => /^\d+$/.test(make.code) && make.name);
+  const fromBrasilApi = (rows) => rows.map((row) => ({ code: String(row?.valor ?? ''), name: prettyMake(row?.nome ?? '') }))
+    .filter((make) => /^\d+$/.test(make.code) && make.name);
+  let value = [];
+  let failure;
+  try {
+    const rows = await getJson(`${catalogBase}/marcas`);
+    if (Array.isArray(rows)) value = fromFipe(rows);
+  } catch (error) {
+    failure = error;
+  }
+  if (!value.length && fallbackBase) {
+    try {
+      const rows = await getJson(`${fallbackBase}/marcas/v1/carros`);
+      if (Array.isArray(rows)) value = fromBrasilApi(rows);
+    } catch (error) {
+      failure = failure ?? error;
+    }
+  }
+  if (!value.length) throw failure ?? new VehicleError(502, 'The car catalog returned no makes. Try again.');
+  return value.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+async function fetchModelNames(code) {
+  let names = [];
+  let failure;
+  try {
+    const body = await getJson(`${catalogBase}/marcas/${encodeURIComponent(code)}/modelos`);
+    if (Array.isArray(body?.modelos)) names = body.modelos.map((row) => row?.nome ?? '');
+  } catch (error) {
+    failure = error;
+  }
+  if (!names.length && fallbackBase) {
+    try {
+      const rows = await getJson(`${fallbackBase}/veiculos/v1/carros/${encodeURIComponent(code)}`);
+      if (Array.isArray(rows)) names = rows.map((row) => row?.modelo ?? '');
+    } catch (error) {
+      failure = failure ?? error;
+    }
+  }
+  if (!names.length) throw failure ?? new VehicleError(502, 'The car catalog returned no models for this make. Try again.');
+  return names.filter(Boolean);
+}
+
+function familiesFor(code, names) {
+  const value = groupFamilies(names);
+  // The decision API takes at most 255 options. Grouping keeps every family; if a catalog ever
+  // grows past that, stop with a clear message instead of dropping models in silence.
+  if (!value.length) throw new VehicleError(502, 'The car catalog returned no models for this make. Try again.');
+  if (value.length > MAX_OPTIONS - 1) {
+    throw new VehicleError(422, 'The car catalog has too many model families for this make. Type the make and model instead.');
+  }
+  familiesCache.set(code, { until: Date.now() + MODELS_TTL, value });
+  return value;
+}
+
+async function catalogMakes() {
+  const local = await loadLocalCatalog();
+  if (local) {
+    return [...local.values()].map(({ code, name }) => ({ code, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }
+  if (makesCache && Date.now() < makesCache.until) return makesCache.value;
+  const value = await fetchMakesOnline();
+  makesCache = { until: Date.now() + MAKES_TTL, value };
+  return value;
+}
+
+async function catalogFamilies(code) {
+  const cached = familiesCache.get(code);
+  if (cached && Date.now() < cached.until) return cached.value;
+  const local = await loadLocalCatalog();
+  const entry = local?.get(String(code));
+  if (entry) return familiesFor(code, entry.models);
+  return familiesFor(code, await fetchModelNames(code));
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function withRetry(run, tries = 3) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      if (attempt >= tries) throw error;
+      await sleep(5000 * attempt);
+    }
+  }
+}
+
+// Used by `npm run refresh-catalog`: fetches every make and its raw model names. A make that keeps
+// failing keeps the previous snapshot entry instead of disappearing from the local file.
+export async function fetchCatalogSnapshot({ previous = null, onProgress, pause = 1200 } = {}) {
+  const makes = await fetchMakesOnline();
+  const kept = new Map(Array.isArray(previous?.makes) ? previous.makes.map((entry) => [String(entry?.code ?? ''), entry]) : []);
+  const snapshot = { source: 'FIPE', fetchedAt: new Date().toISOString(), makes: [] };
+  for (const [index, make] of makes.entries()) {
+    let models = [];
+    let failure;
+    try {
+      models = await withRetry(() => fetchModelNames(make.code));
+    } catch (error) {
+      failure = error;
+      const saved = kept.get(make.code)?.models;
+      models = Array.isArray(saved) ? saved : [];
+    }
+    snapshot.makes.push({ code: make.code, name: make.name, models });
+    onProgress?.({ index: index + 1, total: makes.length, make, models: models.length, error: failure });
+    if (pause && index < makes.length - 1) await sleep(pause);
+  }
+  return snapshot;
+}
+
+async function decisionJpeg(file) {
+  let prepared;
+  try {
+    prepared = await sharp(Buffer.from(await file.arrayBuffer())).rotate()
+      .resize({ width: PHOTO_MAX, height: PHOTO_MAX, fit: 'inside' })
+      .jpeg({ quality: 90 }).toBuffer({ resolveWithObject: true });
+  } catch {
+    throw new VehicleError(400, 'That photo could not be opened. Choose it again.');
+  }
+  // An extreme panorama can leave the short side under the API minimum; pad it with white instead
+  // of scaling the car down, which would keep it under the minimum.
+  if (Math.min(prepared.info.width, prepared.info.height) < PHOTO_MIN) {
+    const padX = Math.max(0, PHOTO_MIN - prepared.info.width);
+    const padY = Math.max(0, PHOTO_MIN - prepared.info.height);
+    try {
+      prepared = await sharp(prepared.data).extend({
+        left: Math.floor(padX / 2), right: Math.ceil(padX / 2),
+        top: Math.floor(padY / 2), bottom: Math.ceil(padY / 2),
+        background: '#ffffff'
+      }).jpeg({ quality: 90 }).toBuffer({ resolveWithObject: true });
+    } catch {
+      throw new VehicleError(400, 'That photo is too narrow for the decision model. Choose another photo.');
+    }
+  }
+  return prepared.data;
+}
+
+// One System One request: the photo as an asset, typed questions, typed answers back. Images are an
+// early feature upstream, so the danger-zone header is required on every request that carries one.
+async function decide(state, questions, jpeg) {
+  const reference = randomUUID();
+  const body = {
+    model: decisionModel,
+    state: { ...state, photo: reference },
+    assets: { [reference]: { type: 'image', format: 'jpg', data_base64: jpeg.toString('base64') } },
+    questions
+  };
+  let response;
+  try {
+    response = await fetch(decisionUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${decisionKey}`,
+        'Content-Type': 'application/json',
+        'TypeSafe-Danger-Zone-Images': 'true'
+      },
+      body: JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000)
+    });
+  } catch {
+    throw new VehicleError(502, 'Could not reach the decision model. Check the connection and try again.');
+  }
+  if (!response.ok) {
+    if ([401, 403].includes(response.status)) {
+      throw new VehicleError(502, 'OpenCode Go denied the decision request. Check OPENCODE_API_KEY in .env.');
+    }
+    if (response.status === 429) throw new VehicleError(429, 'The decision model limit was reached. Try again later.');
+    if (response.status === 413) throw new VehicleError(422, 'That photo is too large for the decision model. Choose a smaller photo.');
+    if (response.status === 400) throw new VehicleError(422, 'The decision model declined this photo. Use a JPEG or PNG with the whole car in frame.');
+    throw new VehicleError(502, 'The decision model is unavailable. Try again later.');
+  }
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new VehicleError(502, 'The decision model returned unreadable data.');
+  }
+  if (!result?.answers || typeof result.answers !== 'object') {
+    throw new VehicleError(502, 'The decision model returned no answer.');
+  }
+  return result.answers;
+}
+
+const round = (value) => Math.round(value * 100) / 100;
+
+// The runner-up answers help the studio notice an ambiguous photo. Tiny probabilities are noise.
+function alternatives(answer, options) {
+  return Object.entries(answer?.probabilities ?? {})
+    .filter(([key]) => key !== answer?.choice && options.has(key))
+    .map(([key, probability]) => ({ label: options.get(key), probability: round(Number(probability) || 0) }))
+    .filter(({ probability }) => probability >= 0.1)
+    .sort((a, b) => b.probability - a.probability)
+    .slice(0, 2);
+}
+
+export async function identifyVehicle({ file, bodyStyles }) {
+  if (!decisionKey) throw new VehicleError(503, 'Set OPENCODE_API_KEY in .env and restart to recognize the car from a photo.');
+  const jpeg = await decisionJpeg(file);
+  const makes = await catalogMakes();
+
+  const makeCriteria = {};
+  const makeOptions = new Map();
+  for (const make of makes) {
+    const key = `make-${make.code}`;
+    makeCriteria[key] = make.name;
+    makeOptions.set(key, make);
+  }
+  makeCriteria.other = 'A manufacturer that is not in this list.';
+  const bodyCriteria = {};
+  for (const style of bodyStyles) {
+    if (style.prompt && !style.hidden) bodyCriteria[style.id] = style.prompt;
+  }
+
+  const first = await decide({ market: 'Brazil' }, {
+    clear_car: {
+      type: 'noul',
+      instructions: 'Is one whole car clearly visible in `photo`, large enough to recognize its make and model?'
+    },
+    make: {
+      type: 'choice',
+      instructions: 'Which manufacturer built the car shown in `photo`?',
+      criteria: makeCriteria
+    },
+    body: {
+      type: 'choice',
+      instructions: 'Which body style does the car in `photo` have?',
+      criteria: bodyCriteria
+    }
+  }, jpeg);
+
+  const carScore = Number(first?.clear_car?.noul);
+  if (!(carScore >= MIN_CAR)) {
+    throw new VehicleError(422, 'Jev could not see a whole car in this photo. Use a photo with the whole car in frame.');
+  }
+  const makeConfidence = Number(first?.make?.confidence) || 0;
+  const make = makeOptions.get(first?.make?.choice);
+  if (!make || makeConfidence < MIN_MAKE) {
+    throw new VehicleError(422, 'Jev could not match this car to a make in the FIPE catalog. Type the make and model instead.');
+  }
+  const style = bodyStyles.find((candidate) => candidate.id === first?.body?.choice);
+  const bodyConfidence = Number(first?.body?.confidence) || 0;
+  const body = style && !style.hidden && bodyConfidence >= MIN_BODY ? style.id : null;
+
+  const families = await catalogFamilies(make.code);
+  const modelCriteria = {};
+  const modelOptions = new Map();
+  for (const [index, label] of families.entries()) {
+    const key = `model-${index}`;
+    modelCriteria[key] = label;
+    modelOptions.set(key, label);
+  }
+  modelCriteria.other = 'A model that is not in this list.';
+
+  const second = await decide({ market: 'Brazil', make: make.name }, {
+    model: {
+      type: 'choice',
+      instructions: `Which ${make.name} model family is the car shown in \`photo\`? Match its body shape, size and number of doors. Ignore the color, the trim and the engine of the photographed car.`,
+      criteria: modelCriteria
+    }
+  }, jpeg);
+
+  const modelConfidence = Number(second?.model?.confidence) || 0;
+  const family = modelOptions.get(second?.model?.choice) && modelConfidence >= MIN_MODEL
+    ? modelOptions.get(second?.model?.choice)
+    : null;
+  return {
+    make: make.name,
+    model: family,
+    vehicle: family ? `${make.name} ${family}` : make.name,
+    body,
+    bodyConfidence: round(bodyConfidence),
+    confidence: round(family ? modelConfidence : makeConfidence),
+    alternatives: family ? alternatives(second?.model, modelOptions) : alternatives(first?.make, makeOptions),
+    catalog: 'FIPE',
+    engine: decisionModel
+  };
+}

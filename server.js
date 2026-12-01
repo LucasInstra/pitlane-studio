@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import sharp from 'sharp';
 // Upload limits and the final frame are read once at startup; changing them needs a restart.
 import { FINAL_FRAME, MAX_EDIT_IMAGES, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './public/catalog.js';
+import { identifyVehicle, vehicleRecognitionConfigured, vehicleRecognitionModel } from './vehicle.js';
 
 // The browser always loads the current catalog, so the server validates every choice (parts,
 // body styles, view angles) against the same file, reloaded whenever catalog.js changes.
@@ -102,17 +103,24 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-async function readForm(req) {
+// Both POST routes only accept a request made by the studio page itself, never another site.
+function assertSameOrigin(req) {
+  if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) {
+    throw new RequestError(403, 'Request must come from this studio.');
+  }
+}
+
+async function readForm(req, limit = (2 + MAX_REFERENCE_PHOTOS) * MAX_PHOTO_BYTES + 16 * 1024, tooLarge = 'The upload exceeds the limit for the source photos and their layout.', wrongType = 'Send a car photo with the build sheet.') {
   const contentType = req.headers['content-type'] || '';
   if (!contentType.startsWith('multipart/form-data;')) {
-    throw new RequestError(415, 'Send a car photo with the build sheet.');
+    throw new RequestError(415, wrongType);
   }
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {
     total += chunk.length;
-    if (total > (2 + MAX_REFERENCE_PHOTOS) * MAX_PHOTO_BYTES + 16 * 1024) {
-      throw new RequestError(413, 'The upload exceeds the limit for the source photos and their layout.');
+    if (total > limit) {
+      throw new RequestError(413, tooLarge);
     }
     chunks.push(chunk);
   }
@@ -354,6 +362,30 @@ async function renderCar(req, res) {
   res.end(png);
 }
 
+// Vehicle recognition: one photo in, a typed make, model family and body style out. The catalog
+// and the decision model are optional; without a key the design bay hides the button and this
+// route explains why instead of calling anything.
+async function recognizeVehicle(req, res) {
+  if (!vehicleRecognitionConfigured) {
+    throw new RequestError(503, 'Set OPENCODE_API_KEY in .env and restart to recognize the car from a photo.');
+  }
+  const form = await readForm(req, MAX_PHOTO_BYTES + 16 * 1024, 'The upload exceeds the limit for one car photo.', 'Send a car photo to recognize.');
+  const photo = form.get('photo');
+  if (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type) || !photo.size) {
+    throw new RequestError(400, 'Choose a JPEG, PNG or WebP car photo.');
+  }
+  if (photo.size > MAX_PHOTO_BYTES) throw new RequestError(413, 'Each photo must be no larger than 8 MB.');
+  const { BODY_STYLES } = await currentCatalog();
+  let result;
+  try {
+    result = await identifyVehicle({ file: photo, bodyStyles: BODY_STYLES });
+  } catch (error) {
+    if (error.status) throw new RequestError(error.status, error.message);
+    throw error;
+  }
+  sendJson(res, 200, result);
+}
+
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -363,15 +395,27 @@ const server = createServer(async (req, res) => {
     if (!allowedHosts.includes(req.headers.host)) throw new RequestError(403, 'Use the local studio address.');
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (req.method === 'POST' && pathname === '/api/render') {
-      if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) {
-        throw new RequestError(403, 'Request must come from this studio.');
-      }
+      assertSameOrigin(req);
       await renderCar(req, res);
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/identify-vehicle') {
+      assertSameOrigin(req);
+      await recognizeVehicle(req, res);
       return;
     }
     if (req.method === 'GET' && pathname === '/api/status') {
       const setupMessage = configurationIssue();
-      sendJson(res, 200, { renderingEnabled: !setupMessage, provider, model: finalModel, previewModel, acceptsWebp: !useMai, setupMessage });
+      sendJson(res, 200, {
+        renderingEnabled: !setupMessage,
+        vehicleRecognition: vehicleRecognitionConfigured,
+        vehicleModel: vehicleRecognitionModel,
+        provider,
+        model: finalModel,
+        previewModel,
+        acceptsWebp: !useMai,
+        setupMessage
+      });
       return;
     }
     const asset = assetFor(pathname);

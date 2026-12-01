@@ -1,6 +1,6 @@
 # Pitlane Studio
 
-A local web prototype for car customization studios. Load the client’s car, pick parts in the garage menu (paint and body, wheels, body kit, stance), then render the proposed build in a consistent neutral-gray studio. A preview uses the preview photo’s angle. A final uses the client’s photos, or, with **Four views**, a 2×2 sheet where the studio sets each photo’s angle and the model draws the missing angles, each one once.
+A local web prototype for car customization studios. Load the client’s car, pick parts in the garage menu (paint and body, wheels, body kit, stance), then render the proposed build in a consistent neutral-gray studio. A preview uses the preview photo’s angle. A final uses the client’s photos, or, with **Four views**, a 2×2 sheet where the studio sets each photo’s angle and the model draws the missing angles, each one once. Optionally, Jev — the decision model included with OpenCode Go — reads the photo and fills the car’s make, model family and body style from the FIPE catalog.
 
 [Compare a source sheet and its live MAI final](examples/photographed-views-comparison.jpg): the two blue views on the left are demo inputs; the green views on the right are the requested paint change. The earlier [MAI Image 2.7](examples/mai-image-2.7-studio-sheet.jpg) and [GPT Image 2](examples/studio-sheet.jpg) examples extrapolated four angles from one drawing.
 
@@ -38,8 +38,10 @@ For authentication, either set `AZURE_MAI_API_KEY` to a key from that resource o
 
 Restart `npm start`, load one to four photos of the same car (8 MB each) and select at least one change.
 
+**Recognize the car (optional):** with an OpenCode Go subscription, loading a photo runs the detection automatically (the **Detect from photo** button re-runs it): the preview photo goes to [Jev](https://opencode.ai/v2/docs/console/go/#decision-models), which chooses the make and the model family from the [FIPE](https://deividfortuna.github.io/fipe/) catalog (Brazil, free, no key). Jev answers with a confidence, and the studio fills **Make and model** and, above 70% confidence, **Body style**. When the model choice is close (under 60%, or the runner-up within 15 points), the studio fills nothing and shows the candidates as buttons, so a guess is never applied for you. A name typed by the studio is never overwritten, adding another photo of the same car does not detect again, replacing the photo set clears both detected fields before the new photo is read, and both fields stay editable. Set `OPENCODE_API_KEY` in `.env` to enable it. `VEHICLE_DECISION_MODEL` (default `jev-1.14`), `VEHICLE_DECISION_URL`, `VEHICLE_CATALOG_URL` and `VEHICLE_CATALOG_FALLBACK_URL` are optional. The free FIPE endpoints throttle anonymous traffic; when the first catalog answers 429 the studio retries on [BrasilAPI](https://brasilapi.com.br/docs#tag/FIPE), which serves the same brands and models, and both lists are cached in memory. To drop the catalog API entirely, run `npm run refresh-catalog` once: it writes `.cache/fipe-catalog.json` (gitignored) with every make and model name, and the studio reads that file before any request. Refresh it when the FIPE table changes; delete it (or set `VEHICLE_CATALOG_FILE=off`) to go back to the live catalog. A detection is two decision requests, about 10K input tokens, billed at list price against the Go decision limit; the photo goes only to the configured decision endpoint.
+
 - **Photos:** **Load photos** replaces the set; **+ Add photo** appends to it, up to four. With several photos, the list lets you pick the **Preview** photo and remove photos with **×**.
-- **Vehicle:** set the **Body style** (or leave *Detect from photos*) and, optionally, the **Make and model**. Both keep the car's shape, especially in generated views.
+- **Vehicle:** set the **Body style** (or leave *Detect from photos*) and, optionally, the **Make and model**. Both keep the car's shape, especially in generated views. Loading a photo detects both automatically when the make and model field is empty; **Detect from photo** re-runs it.
 - **Final:** one photo gives a final in that photo's own framing. With several, pick **Your photos** (every photo becomes a 16:9 tile) or **Four views** (with two or three photos: set each photo's camera angle, guessed at first from file names such as `traseira.jpg`; the model draws the missing angles of a 2×2 sheet). **Source views** shows the sheet before you render.
 
 Then render:
@@ -62,6 +64,8 @@ Check identifying details (tailgate, lamps, badges, wheels) before showing a con
 - `public/index.html`, `public/app.js`, `public/studio.css` — the design bay: garage menu, photo list, source sheet, compare and download.
 - `public/views.js` — DOM-free helpers for the photo sheet: angle guessing, the four-view plan and the 16:9 tile grid.
 - `public/catalog.js` — build-sheet parts and groups, body styles, view angles and upload limits.
+- `vehicle.js` — optional vehicle recognition: resizes the photo, asks the Jev decision model on OpenCode Go for the make, model family and body style, and builds the choices from the FIPE catalog (local snapshot or live API).
+- `scripts/refresh-catalog.mjs` — writes the local FIPE snapshot used by vehicle.js.
 - `public/logo.svg`, `public/coupe.svg` — favicon and the drawing shown before a photo is loaded.
 - `IMAGE_PROMPT.md` — all wording sent to the image model: vehicle identity, proportions and detail rules, studio lighting, composition and every option.
 - `server.js` — local HTTP server: serves the plain files in `public/`, validates the build sheet and photos, builds the prompt and calls the image service.
@@ -73,6 +77,6 @@ Check identifying details (tailgate, lamps, badges, wheels) before showing a con
 npm test
 ```
 
-The tests cover prompt wording for every option, request validation (photos, four-view plans, body styles), host and origin checks, catalog reload, the 16:9 framing of finals and the photo-sheet helpers.
+The tests cover prompt wording for every option, request validation (photos, four-view plans, body styles), host and origin checks, catalog reload, the 16:9 framing of finals, the photo-sheet helpers and vehicle recognition against a stand-in decision model and catalog.
 
 The prototype runs on loopback for one studio workstation. A render is a visual proposal; wheel fitment, ride-height clearance and paint matching still need to be checked by the shop.

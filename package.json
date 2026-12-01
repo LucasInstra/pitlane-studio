@@ -7,7 +7,8 @@
   "engines": { "node": ">=22.9.0" },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
-    "test": "node --test test/photographed-views.test.js test/views.test.js"
+    "refresh-catalog": "node --env-file-if-exists=.env scripts/refresh-catalog.mjs",
+    "test": "node --test test/photographed-views.test.js test/views.test.js test/vehicle.test.js"
   },
   "dependencies": {
     "sharp": "0.35.6"
