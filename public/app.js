@@ -1,3 +1,5 @@
+import { bodyKitIcons } from './body-kit-art.js';
+import { vehicleSide, vehicleTop } from './vehicle-art.js';
 import { buildViewPlan, layoutCells } from './views.js';
 import { BODY_STYLES, categories, groups, FINAL_FRAME, FOUR_VIEW_PANELS, MAX_VEHICLE_NAME, VIEW_ANGLES, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './catalog.js';
 
@@ -9,11 +11,17 @@ const renderButton = byId('render');
 const sheetButton = byId('render-sheet');
 const build = byId('build');
 const vehicle = byId('vehicle');
+const bodyStyle = byId('body-style');
+const vehicleName = byId('vehicle-name');
 let photo;
 let references = [];
 let sourceUrl;
 const resultUrls = new Map();
 const viewButtons = document.querySelectorAll('[data-view]');
+const sampleVehicle = {
+  src: '/studio-coupe.webp',
+  alt: 'Factory-stock red Mazda RX-7 FD, shown from the front three-quarter angle'
+};
 let renderingEnabled = false;
 let provider;
 let acceptsWebp = true;
@@ -21,9 +29,8 @@ let engineMessage = 'Checking render engine…';
 let rendering = null;
 let loadingPhoto = false;
 
-// Build-sheet card art. Wheels and the side-view coupe draw in currentColor, so they follow
-// the theme; the finish spheres, glass and titanium tips use fixed tones so they read the same
-// on any card.
+// The diagrams inherit the theme's metal and outline colors. Finish samples, glass and
+// titanium tips keep their material colors in both themes.
 let iconCount = 0;
 const uid = (name) => `icon-${name}-${++iconCount}`;
 const svg = (body, box = '0 0 32 32') => `<svg viewBox="${box}" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
@@ -50,54 +57,18 @@ const softGlow = () => {
   return `<defs><radialGradient id="${glow}" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><ellipse cx="12.4" cy="11" rx="7.5" ry="6" fill="url(#${glow})" stroke="none"/>`;
 };
 
-// Wheels: tyre, rim lip, then the face.
-const wheel = (face) => svg(`<circle cx="16" cy="16" r="13.6" stroke-width="3.2"/><circle cx="16" cy="16" r="10.9" stroke-width=".9"/>${face}`);
+// Wheels: rubber, machined rim lip, then the spoke pattern.
+const wheel = (face) => svg('<circle cx="16" cy="16" r="13.2" fill="var(--part-metal)" fill-opacity=".44" stroke-width="2.4"/>'
+  + '<circle cx="16" cy="16" r="11.1" stroke-width=".85"/><path d="M8.7 5.8a12.5 12.5 0 0 1 7.3-2.4" stroke="var(--card)" stroke-width=".7"/>' + face);
 const hub = (r = 3.2) => masked('<circle cx="16" cy="16" r="1.1" fill="#000"/>', `<circle cx="16" cy="16" r="${r}" fill="currentColor" stroke="none"/>`);
 
-// Side-view coupe shared by ride height, livery and aero. The wheels stay on the ground line;
-// a drop moves the body into the arches, and a fixed hairline ring keeps a tucked tyre readable.
-// Orange always marks the part that changes.
-const ACCENT_FILL = 'style="fill: var(--orange)"';
-const ACCENT_STROKE = 'style="stroke: var(--orange)"';
-const GROUND = 26;
-const TYRE = 4.4;
-const AXLE_Y = GROUND - TYRE;
-const AXLES = [15, 45];
-const bodyPath = (drop = 0) => {
-  const y = (v) => (v + drop).toFixed(2);
-  return `M4.6 ${y(20.6)}C3.9 ${y(20.6)} 3.4 ${y(20.1)} 3.4 ${y(19.4)}V${y(15.6)}C3.4 ${y(14.7)} 4 ${y(14.1)} 4.9 ${y(14)}L11.8 ${y(13.4)}`
-    + `C16.4 ${y(10.6)} 21 ${y(8.2)} 27 ${y(8)}C31 ${y(7.9)} 33.6 ${y(9.2)} 37.2 ${y(12)}L52.8 ${y(13.6)}C55.4 ${y(13.9)} 56.8 ${y(15)} 57 ${y(17)}`
-    + `L57.2 ${y(19.4)}C57.2 ${y(20.1)} 56.7 ${y(20.6)} 56 ${y(20.6)}Z`;
-};
-const coupe = ({ drop = 0, steps = null, paint = '', parts = '' } = {}) => {
-  const y = (v) => (v + drop).toFixed(2);
-  const windows = `<path d="M17.6 ${y(12.6)}C20.4 ${y(10.8)} 23 ${y(9.7)} 26.4 ${y(9.5)}L26.8 ${y(12.6)}Z"/>`
-    + `<path d="M28.6 ${y(9.5)}C31 ${y(9.6)} 32.8 ${y(10.6)} 34.8 ${y(12.3)}L34.9 ${y(12.6)}H28.8Z"/>`;
-  const arches = AXLES.map((x) => `<circle cx="${x}" cy="${y(AXLE_Y)}" r="6.6"/><circle cx="${x}" cy="${AXLE_Y}" r="${TYRE + .9}"/>`).join('');
-  const wheels = masked(AXLES.map((x) => `<circle cx="${x}" cy="${AXLE_Y}" r="1.7" fill="#000"/>`).join(''),
-    AXLES.map((x) => `<circle cx="${x}" cy="${AXLE_Y}" r="${TYRE}" fill="currentColor"/>`).join(''));
-  let accent = '';
-  if (paint) {
-    const clip = uid('body');
-    accent = `<clipPath id="${clip}"><path d="${bodyPath(drop)}"/></clipPath><g clip-path="url(#${clip})">${paint}</g>`;
-  }
-  // Ride height only: a dashed stock roof line and one chevron per step down (or up, when negative).
-  const reference = steps === null ? '' : '<path d="M2 8h56" stroke-width=".8" stroke-dasharray="1.6 1.8" opacity=".6"/>';
-  const chevrons = Array.from({ length: Math.abs(steps ?? 0) }, (_, i) => `<path d="M6.2 ${(9.6 + i * 2.4).toFixed(1)}${steps < 0 ? 'm0 1.8l1.9-1.8 1.9 1.8' : 'l1.9 1.8 1.9-1.8'}" ${ACCENT_STROKE} stroke-width="1.4"/>`).join('');
-  return svg(`<path d="M2 ${GROUND}h56" stroke-width="1" opacity=".5"/>${reference}`
-    + `<g stroke="none">${masked(`<g fill="#000">${windows}${arches}</g>`, `<path d="${bodyPath(drop)}" fill="currentColor"/>${accent}`)}${wheels}${parts}</g>${chevrons}`, '0 0 60 28');
-};
+const brakeCaliper = (color) => svg('<circle cx="14" cy="16" r="11" fill="var(--part-metal)" stroke-width="1.1"/>'
+  + '<circle cx="14" cy="16" r="7.7" stroke-width=".7"/><circle cx="14" cy="16" r="3.1" fill="var(--card)" stroke-width="1"/>'
+  + '<path d="m14 11.2.01 0m4.6 3.4.01 0m-1.7 5.5.01 0m-5.8 0 .01 0m-1.7-5.5.01 0" stroke-width="1.2"/>'
+  + `<path d="M22 7h3.8l3.2 3v12l-3.2 3H22v-4.2l1.4-1.6v-6.4L22 11.2Z" fill="${color ?? 'var(--card)'}" stroke-width="1.2"/>`
+  + '<path d="M26.4 12.7v6.6" stroke-width="1.1"/>');
 
-// Exhaust: the tips seen from behind, under the bumper edge.
-const exhaust = (tips) => svg('<path d="M1 8.5C6 10.4 26 10.4 31 8.5" stroke-width="1.2" opacity=".5"/>' + tips);
-const tip = (x, r, ring = 'stroke="currentColor"') => masked(`<circle cx="${x}" cy="18" r="${(r * .62).toFixed(2)}" fill="#000"/>`,
-  `<circle cx="${x}" cy="18" r="${r}" fill="currentColor" stroke="none" opacity=".18"/><circle cx="${x}" cy="18" r="${(r - 1).toFixed(2)}" stroke-width="2" ${ring}/>`);
-const heatTips = () => {
-  const heat = uid('heat');
-  return `<defs><linearGradient id="${heat}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f7fe0"/><stop offset=".55" stop-color="#9a6fc0"/><stop offset="1" stop-color="#e0a23a"/></linearGradient></defs>`
-    + [9, 23].map((x) => tip(x, 6, `stroke="url(#${heat})"`)).join('');
-};
-
+const ACCENT_STROKE = 'stroke="var(--accent-text)"';
 // Tint: a side greenhouse with fixed glass tones, so a darker tint reads darker in either theme.
 const GREENHOUSE = 'M4 23L8.6 12.4C9.8 10 11.6 9 14.6 9H20.4C23.6 9 25.4 10.4 27 13L29.4 23Z';
 const glass = (tint, dashed = false) => svg(`<path d="${GREENHOUSE}" fill="#a9bfc6" stroke="none"/>`
@@ -118,16 +89,27 @@ const tyre = (sidewall = '', dashed = false) => svg('<circle cx="16" cy="16" r="
 const lettering = [-48, -36, -24, -12, 0, 12, 24, 36, 48].flatMap((a) => [a, a + 180])
   .map((a) => `<path d="M${polar(11.2, a - 3.6)}L${polar(11.2, a + 3.6)}" stroke="#f4f4f0" stroke-width="1.5"/>`).join('');
 
-// Camber and fitment: the car from the front, tyres pivoting on their contact patch.
-const FRONT_BODY = 'M3 21V15.5C3 13.6 4.4 12.5 6.4 12.1L9 8.5C9.8 7.4 10.8 7 12 7H20C21.2 7 22.2 7.4 23 8.5L25.6 12.1C27.6 12.5 29 13.6 29 15.5V21Z';
-const frontView = ({ camber = 0, offset = 0, edges = false, plumb = false } = {}) => {
-  const tyres = [[6.6 - offset, camber], [25.4 + offset, -camber]];
-  const shape = (fill, stroke = '') => tyres.map(([x, angle]) => `<rect x="${(x - 2.2).toFixed(2)}" y="17.4" width="4.4" height="9.6" rx="1.4" fill="${fill}" ${stroke} transform="rotate(${angle} ${x} 27)"/>`).join('');
-  return svg('<path d="M1 27.5h30" stroke-width="1" opacity=".5"/>'
-    + `<g stroke="none">${masked('<path d="M10.4 11.6L12.2 9H19.8L21.6 11.6Z" fill="#000"/>' + shape('#000', 'stroke="#000" stroke-width="2.4"'), `<path d="${FRONT_BODY}" fill="currentColor"/>`)}${shape('currentColor')}</g>`
-    + (edges ? `<path d="M3 12.5V27M29 12.5V27" ${ACCENT_STROKE} stroke-width="1" stroke-dasharray="1.4 1.2"/>` : '')
-    + (plumb ? tyres.map(([x]) => `<path d="M${x} 27V15" ${ACCENT_STROKE} stroke-width="1" stroke-dasharray="1.4 1.2"/>`).join('') : ''));
+// The axle and wheels are enough to explain camber and track width.
+const wheelAlignment = ({ camber = 0, offset = 0, guides = false } = {}) => {
+  const wheels = [[25 - offset, camber], [85 + offset, -camber]];
+  return svg('<path d="M10 39h90" stroke-width="1" opacity=".45"/>'
+    + '<path d="M29 22h52" stroke-width="3"/><circle cx="55" cy="22" r="4" fill="var(--part-metal)" stroke-width="1.5"/>'
+    + (guides ? '<path d="M25 6v32m60-32v32" stroke-width="1" stroke-dasharray="2 2" opacity=".5"/>' : '')
+    + wheels.map(([x, angle]) => `<g transform="translate(${x} 38) rotate(${angle})">`
+      + '<rect x="-5" y="-28" width="10" height="27" rx="2.5" fill="#263244" stroke-width="1.3"/>'
+      + `<path d="M0-23v17" ${camber || offset ? ACCENT_STROKE : 'stroke="#a8b4c7"'} stroke-width="2.2"/></g>`).join(''), '0 0 110 46');
 };
+
+const profileArt = {
+  'livery.original': (profile) => vehicleSide(profile),
+  'livery.stripes': (profile) => vehicleTop(profile, 'stripes'),
+  'livery.side': (profile) => vehicleSide(profile, { stripe: true }),
+  'livery.roof': (profile) => vehicleTop(profile, 'roof'),
+};
+const profileCards = [];
+function updateProfileArt() {
+  for (const { art, draw } of profileCards) art.innerHTML = draw(bodyStyle.value);
+}
 
 const icons = {
   'finish.original': svg('<circle cx="16" cy="16" r="12" stroke-width="1.5" stroke-dasharray="2.6 2.6"/>'),
@@ -135,10 +117,6 @@ const icons = {
     + '<circle cx="18.6" cy="8.2" r="1.1" fill="#fff" stroke="none"/><path d="M24.6 18.4a9 9 0 0 1-6.8 7" stroke="#fff" stroke-width="1.2" opacity=".55"/>'),
   'finish.satin': sphere('full', softGlow()),
   'finish.matte': sphere('flat'),
-  'livery.original': coupe(),
-  'livery.stripes': coupe({ paint: masked(`<path d="${bodyPath()}" transform="translate(0 1.8)" fill="#000"/>`, `<path d="${bodyPath()}" ${ACCENT_FILL}/>`) }),
-  'livery.side': coupe({ paint: `<rect x="0" y="16.2" width="60" height="1.5" ${ACCENT_FILL}/>` }),
-  'livery.roof': coupe({ paint: `<rect x="11" y="0" width="27.4" height="12.6" ${ACCENT_FILL}/>` }),
   'tint.original': glass(0, true),
   'tint.light': glass(.45),
   'tint.dark': glass(.82),
@@ -160,43 +138,14 @@ const icons = {
   'tyres.letters': tyre(lettering),
   'tyres.redline': tyre('<circle cx="16" cy="16" r="9.4" stroke="#d8402f" stroke-width="1.1"/>'),
   'tyres.whitewall': tyre('<circle cx="16" cy="16" r="11.1" stroke="#f4f4f0" stroke-width="2.6"/>'),
-  'front.original': coupe(),
-  'front.lip': coupe({ parts: `<path d="M50.6 20.3H57.6L57.9 21.5H51.3Z" ${ACCENT_FILL}/>` }),
-  'front.splitter': coupe({ parts: `<path d="M50.2 20.3H59.5L59.7 21.9H50.8Z" ${ACCENT_FILL}/><path d="M54.6 17.9L58 16.6 57.6 18.2Z" ${ACCENT_FILL}/>` }),
-  'skirts.original': coupe(),
-  'skirts.skirts': coupe({ parts: `<path d="M22 20.2H38L37.6 22H22.4Z" ${ACCENT_FILL}/>` }),
-  'skirts.blades': coupe({ parts: `<path d="M21.6 21.7H38.4L38.2 22.5H21.8Z" ${ACCENT_FILL}/><path d="M22.2 20.6V21.8M37.8 20.6V21.8" ${ACCENT_STROKE} stroke-width=".8"/>` }),
-  'diffuser.original': coupe(),
-  'diffuser.street': coupe({ parts: `<path d="M3.6 20.3H10.6L9.8 21.9H4.4Z" ${ACCENT_FILL}/>` }),
-  'diffuser.race': coupe({ parts: `<path d="M2.2 20.3H11L9.4 23.6H2.2Z" ${ACCENT_FILL}/>` }),
-  'spoiler.original': coupe(),
-  'spoiler.lip': coupe({ parts: `<path d="M3.6 14.6L2.4 12.5 7.6 13.5Z" ${ACCENT_FILL}/>` }),
-  'spoiler.ducktail': coupe({ parts: `<path d="M3.5 14.8L1.9 10.8C5.2 11.1 8.4 12 11 13.4Z" ${ACCENT_FILL}/>` }),
-  'spoiler.roof': coupe({ parts: `<path d="M21.8 8.4L16.4 8.6 16.8 9.9 21.2 9.4Z" ${ACCENT_FILL}/>` }),
-  'spoiler.wing': coupe({ parts: `<path d="M1.6 8.6H13L12.4 10.4H2.2Z" ${ACCENT_FILL}/><path d="M5.4 10.2L6 13.9M9.6 10.2L9.8 13.6" ${ACCENT_STROKE} stroke-width="1.1"/>` }),
-  'fenders.original': coupe(),
-  'fenders.flares': coupe({ parts: AXLES.map((x) => `<path d="M${x - 7.3} 21A7.3 7.3 0 0 1 ${x + 7.3} 21" ${ACCENT_STROKE} stroke-width="1.5"/>`).join('') }),
-  'fenders.widebody': coupe({ parts: AXLES.map((x) => `<path d="M${x - 7.8} 22.2V21A7.8 7.8 0 0 1 ${x + 7.8} 21V22.2" ${ACCENT_STROKE} stroke-width="2.6"/>`).join('') }),
-  'hood.original': coupe(),
-  'hood.vented': coupe({ paint: `<rect x="41" y="12.9" width="2.6" height="1.1" ${ACCENT_FILL}/><rect x="45" y="13.3" width="2.6" height="1.1" ${ACCENT_FILL}/>` }),
-  'hood.carbon': coupe({ paint: `<rect x="37.3" y="0" width="22" height="14.9" ${ACCENT_FILL}/>` }),
-  'exhaust.original': exhaust([9, 23].map((x) => `<circle cx="${x}" cy="18" r="5" stroke-width="1.4" stroke-dasharray="2 2"/>`).join('')),
-  'exhaust.dual': exhaust([9, 23].map((x) => tip(x, 6)).join('')),
-  'exhaust.quad': exhaust([5, 11.4, 20.6, 27].map((x) => tip(x, 3.6)).join('')),
-  'exhaust.titanium': exhaust(heatTips()),
-  'stance.original': coupe({ steps: 0 }),
-  'stance.lifted': coupe({ drop: -2.4, steps: -1 }),
-  'stance.street': coupe({ drop: 2, steps: 1 }),
-  'stance.track': coupe({ drop: 3.6, steps: 2 }),
-  'stance.slammed': coupe({ drop: 4.8, steps: 3 }),
-  'camber.original': frontView(),
-  'camber.mild': frontView({ camber: 6, plumb: true }),
-  'camber.aggressive': frontView({ camber: 14, plumb: true }),
-  'fitment.original': frontView({ edges: true }),
-  'fitment.flush': frontView({ offset: 1.4, edges: true }),
-  'fitment.wide': frontView({ offset: 2.9, edges: true })
+  'camber.original': wheelAlignment(),
+  'camber.mild': wheelAlignment({ camber: 7, guides: true }),
+  'camber.aggressive': wheelAlignment({ camber: 16, guides: true }),
+  'fitment.original': wheelAlignment({ guides: true }),
+  'fitment.flush': wheelAlignment({ offset: 4, guides: true }),
+  'fitment.wide': wheelAlignment({ offset: 8, guides: true })
 };
-const WIDE_ICONS = new Set(['livery', 'front', 'skirts', 'diffuser', 'spoiler', 'fenders', 'hood', 'stance']);
+const WIDE_ICONS = new Set(['livery', 'stance', 'camber', 'fitment']);
 
 // The build sheet works like a garage menu: pick a group, then a part tab, and that part's
 // options appear below as cards. Every radio stays in the form, so hidden tabs still submit.
@@ -247,7 +196,8 @@ for (const category of categories) {
   legend.className = 'visually-hidden';
   legend.textContent = category.label;
   const choices = document.createElement('div');
-  choices.className = `choices${WIDE_ICONS.has(category.id) ? ' wide' : ''}`;
+  const kit = category.group === 'kit';
+  choices.className = `choices${kit || WIDE_ICONS.has(category.id) ? ' wide' : ''}${kit ? ' kit' : ''}`;
   for (const option of category.options) {
     const label = document.createElement('label');
     label.className = 'choice';
@@ -258,8 +208,14 @@ for (const category of categories) {
     input.checked = option.id === 'original';
     const art = document.createElement('span');
     art.className = 'card-art';
-    const icon = icons[`${category.id}.${option.id}`];
-    if (icon) art.innerHTML = icon;
+    const key = `${category.id}.${option.id}`;
+    const draw = category.id === 'stance'
+      ? (profile) => vehicleSide(profile, { heightDelta: option.deltaMm })
+      : profileArt[key];
+    const icon = bodyKitIcons[key] ?? icons[key];
+    if (draw) profileCards.push({ art, draw });
+    else if (category.id === 'calipers') art.innerHTML = brakeCaliper(option.hex);
+    else if (icon) art.innerHTML = icon;
     else if (category.swatches) {
       const swatch = document.createElement('i');
       swatch.className = 'swatch';
@@ -484,16 +440,16 @@ function selectPhotos() {
   sourceUrl = photo ? photoUrls.get(photo) : undefined;
   byId('viewport').classList.toggle('has-photo', Boolean(photo));
   if (!photo) {
-    vehicle.src = '/coupe.svg';
-    vehicle.alt = 'Studio line drawing of a sports coupe';
-    byId('view-stamp').textContent = 'Studio drawing';
+    vehicle.src = sampleVehicle.src;
+    vehicle.alt = sampleVehicle.alt;
+    byId('view-stamp').textContent = 'Sample concept';
   }
   byId('photo-name').textContent = photos.length > 1 ? `${photos.length} client photos` : photo?.name ?? 'Client car photos';
   byId('photo-detail').textContent = photo
     ? `${photos.length > 1 ? `Preview photo: ${photo.name} · ` : ''}${photoSizes.get(photo)}`
     : 'JPG, PNG or WebP · up to 8 MB each · up to 4 photos. Whole car in frame, wheels visible.';
   byId('load-label').textContent = photos.length ? 'Replace photos' : 'Load photos';
-  byId('add-photos').hidden = !photos.length || photos.length >= 1 + MAX_REFERENCE_PHOTOS;
+  byId('more-photos').hidden = byId('add-photos').hidden = !photos.length || photos.length >= 1 + MAX_REFERENCE_PHOTOS;
 }
 
 // Every photo is part of the final. With more than one, the studio picks the preview photo,
@@ -504,7 +460,7 @@ function selectedAngles() {
 
 // One row per photo: thumbnail, name, preview choice, camera angle (Four views) and remove.
 function updateReferenceList() {
-  byId('vehicle-tools').hidden = !photo;
+  byId('vehicle-name-field').hidden = !photo;
   byId('final-views').hidden = photos.length < 2;
   angleOptions.replaceChildren();
   if (photos.length < 2) return;
@@ -720,9 +676,12 @@ async function previewLayout() {
 for (const input of document.querySelectorAll('input[name=plan]')) input.addEventListener('change', previewLayout);
 
 // Vehicle identity: body style and optional make and model, sent with every render.
-const bodyStyle = byId('body-style');
-const vehicleName = byId('vehicle-name');
-for (const style of BODY_STYLES) bodyStyle.add(new Option(style.label, style.id));
+for (const { id, label, hidden } of BODY_STYLES) {
+  if (id !== 'auto' && !hidden) bodyStyle.add(new Option(label, id));
+}
+bodyStyle.value = 'coupe';
+updateProfileArt();
+bodyStyle.addEventListener('change', updateProfileArt);
 vehicleName.maxLength = MAX_VEHICLE_NAME;
 for (const control of [bodyStyle, vehicleName]) {
   control.addEventListener('change', () => {

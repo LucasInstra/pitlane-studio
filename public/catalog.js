@@ -22,12 +22,13 @@ export const BODY_STYLES = [
   { id: 'auto', label: 'Detect from photos' },
   { id: 'hatchback', label: 'Hatchback', prompt: 'hatchback: a short rear overhang and a near-vertical tailgate that carries the rear glass, with no separate trunk' },
   { id: 'sedan', label: 'Sedan', prompt: 'three-box sedan: a separate trunk lid below and behind the rear window' },
-  { id: 'wagon', label: 'Wagon', prompt: 'station wagon: the roofline continues past the rear doors over a long cargo area, ending in a tall tailgate' },
-  { id: 'suv', label: 'SUV / crossover', prompt: 'SUV or crossover: a tall body, raised ground clearance and an upright tailgate' },
-  { id: 'coupe', label: 'Coupe', prompt: 'coupe: two doors and a low roof that slopes down to the rear' },
-  { id: 'convertible', label: 'Convertible', prompt: 'convertible: a folding roof, shown exactly as photographed, open or closed' },
+  { id: 'suv', label: 'SUV', prompt: 'SUV or crossover: a tall body, raised ground clearance and an upright tailgate' },
   { id: 'pickup', label: 'Pickup', prompt: 'pickup truck: a cab followed by an open cargo bed' },
-  { id: 'van', label: 'Van / MPV', prompt: 'van or MPV: a tall one-box body with a short hood' }
+  { id: 'coupe', label: 'Sport', prompt: 'coupe: two doors and a low roof that slopes down to the rear' },
+  { id: 'convertible', label: 'Convertible', prompt: 'convertible: a folding roof, shown exactly as photographed, open or closed' },
+  // Continue accepting the original API values while omitting them from the selector.
+  { id: 'wagon', hidden: true, prompt: 'station wagon: the roofline continues past the rear doors over a long cargo area, ending in a tall tailgate' },
+  { id: 'van', hidden: true, prompt: 'van or MPV: a tall one-box body with a short hood' }
 ];
 export const MAX_VEHICLE_NAME = 60;
 
@@ -196,11 +197,11 @@ export const categories = [
   {
     id: 'stance', group: 'stance', tab: 'Height', label: 'Ride height',
     options: [
-      { id: 'original', label: 'Original' },
-      { id: 'lifted', label: 'Lifted +40 mm' },
-      { id: 'street', label: 'Street -20 mm' },
-      { id: 'track', label: 'Track -35 mm' },
-      { id: 'slammed', label: 'Slammed -60 mm' }
+      { id: 'original', label: 'Original', deltaMm: 0 },
+      { id: 'lifted', label: 'Lifted +40 mm', deltaMm: 40 },
+      { id: 'street', label: 'Street -20 mm', deltaMm: -20 },
+      { id: 'track', label: 'Track -35 mm', deltaMm: -35 },
+      { id: 'slammed', label: 'Slammed -60 mm', deltaMm: -60 }
     ]
   },
   {

@@ -49,7 +49,8 @@ const assetTypes = new Map([
   ['html', 'text/html; charset=utf-8'],
   ['js', 'text/javascript; charset=utf-8'],
   ['css', 'text/css; charset=utf-8'],
-  ['svg', 'image/svg+xml']
+  ['svg', 'image/svg+xml'],
+  ['webp', 'image/webp']
 ]);
 function assetFor(pathname) {
   const name = pathname === '/' ? 'index.html' : pathname.slice(1);

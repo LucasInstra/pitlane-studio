@@ -1,0 +1,130 @@
+const SIDE_BOX = '-2 -5 124 57';
+const HEIGHT_BOX = '-2 -9 124 61';
+const TOP_BOX = '-2 -2 124 58';
+const METAL = 'var(--car-icon)';
+const ACCENT = 'var(--accent-text)';
+const WHEEL_X = [23.1, 97.4];
+const WHEEL_Y = 36.1;
+const ROAD_Y = 46.4;
+const SILL_Y = 38;
+const SEDAN_SILL_Y = 40.55;
+
+// The alternate shapes use the same solid fill and cutout glass as the supplied Sedan.
+const profiles = {
+  hatchback: {
+    side: 'M10 38Q6 36 7 30l2-8 12-12Q26 5 36 5h13q14 0 25 12l7 6 14 1q11 1 14 9l-2 5',
+    glass: 'M16 21l10-10q3-2 10-2h7l1 12ZM48 9q13 0 22 9l4 4-25-1Z',
+    axles: [24, 89], wheelRadius: 8.8,
+  },
+  suv: {
+    side: 'M6 38V23l4-17q1-4 7-4h48q11 0 23 18l17 3q9 2 12 10l-2 5',
+    glass: 'M14 19l3-13h29v13ZM51 6h14q9 0 18 14H51Z',
+    lift: 2,
+  },
+  pickup: {
+    side: 'M3 38V21h37V8q0-5 6-5h17q11 0 25 18l19 2q10 1 11 10v5',
+    glass: 'M45 20V9q0-2 3-2h15q9 0 19 13Z',
+    lift: 2,
+  },
+  coupe: {
+    side: 'M4 36v-9q0-6 9-7l12-3C36 8 46 5.8 56 6.5 66 7.2 72 13 79 19.2c12-1.5 25-1 33 4.3q6 4 5 10l-3 4.5',
+    glass: 'M30 17.7C40 10.5 51 8.8 58 10.1q9 1.6 16 8.7l-23 .8Z',
+  },
+  convertible: {
+    side: 'M5 38q-2-5 1-11 3-5 20-6l10-1 2-4q1-2 4-2l4 1q2 1 2 4l1 4q6 3 13 0l8-2L58 10q-2-2 1-3 3-1 6 2l14 11q15-2 27 2 9 3 11 11l-3 5',
+  },
+};
+
+// The supplied silhouettes are oriented with the nose to the right. The roof
+// contours follow their window openings in the same 120 by 54 coordinate system.
+const topViews = {
+  hatchback: {
+    asset: 'car-top-hatchback.svg',
+    roof: 'M20.8 13.7q24-.6 52.5.7 4.4 12.6 0 25.2-28.5 1.3-52.5.7 4.7-13.3 0-26.6Z',
+  },
+  suv: {
+    asset: 'car-top-suv.svg',
+    roof: 'M12.8 12.8h59.7q4.5 14.2 0 28.4H12.8q3.1-14.2 0-28.4Z',
+  },
+  pickup: {
+    asset: 'car-top-pickup.svg',
+    roof: 'M46 12.8h26.5q4.5 14.2 0 28.4H46q1.7-14.2 0-28.4Z',
+    bands: 'M45 23h73M45 31h73',
+  },
+  coupe: {
+    asset: 'car-top-sport.svg',
+    roof: 'M35 15q14-1 32 .6 4 11.4 0 22.8Q49 40 35 39q4-12 0-24Z',
+  },
+  convertible: {
+    asset: 'car-top-convertible.svg',
+    closed: 'car-top-convertible-closed.svg',
+    roof: 'M29.8 16.5q2.7-5 13.2-5.3l24 2.6q4 13.2 0 26.4l-24 2.6q-10.5-.3-13.2-5.3-4.8-10.5 0-21Z',
+    bands: 'M2 23h24m55 0h37M2 31h24m55 0h37',
+  },
+};
+
+const sedanSide = '<image href="/car-side.svg" width="120" height="46.28"/>';
+const sedanTop = '<image href="/car-top.svg" width="54" height="120" transform="translate(120 0) rotate(90)"/>';
+// Coordinates trace the roof panel between the windows in car-top.svg.
+const sedanRoof = '<g transform="translate(120 0) rotate(90)"><svg width="54" height="120" viewBox="786 125 292 652">'
+  + '<path d="M846 376q86-21 172 0 12 48 10.5 109-1 60-20.5 106.6-76 16.8-152 0-19-46.6-20.5-106.6-1-61 10.5-109Z" fill="var(--car-roof)"/></svg></g>';
+let sequence = 0;
+
+function svg(box, content) {
+  return `<svg viewBox="${box}" aria-hidden="true" focusable="false">${content}</svg>`;
+}
+
+function clippedColor(shape, color, overlay = '') {
+  const id = `vehicle-color-${++sequence}`;
+  return `<mask id="${id}" x="-3" y="-6" width="126" height="60" maskUnits="userSpaceOnUse" style="mask-type:alpha">${shape}</mask>`
+    + `<g mask="url(#${id})"><path d="M-3-6h126v60H-3Z" fill="${color}"/>${overlay}</g>`;
+}
+
+function splitSedanSide() {
+  const inner = WHEEL_X.map((x) => `M${x - 10.5} ${WHEEL_Y}a10.5 10.5 0 1 0 21 0a10.5 10.5 0 1 0-21 0Z`).join('');
+  const id = `sedan-wheel-cut-${++sequence}`;
+  const body = `<clipPath id="${id}-body"><path clip-rule="evenodd" d="M-1-1h122v49H-1Z${inner}"/></clipPath>`
+    + `<g clip-path="url(#${id}-body)">${sedanSide}</g>`;
+  const wheels = `<clipPath id="${id}-wheels"><path d="${inner}"/></clipPath>`
+    + `<g clip-path="url(#${id}-wheels)">${sedanSide}</g>`;
+  return { body, wheels };
+}
+
+function drawnSide(profile) {
+  const axles = profile.axles ?? WHEEL_X;
+  const radius = profile.wheelRadius ?? 10;
+  const hub = radius * .6;
+  const axleY = WHEEL_Y + 10 - radius;
+  const arch = radius + 2.6;
+  const sill = [...axles].reverse().map((x) => `H${x + arch}a${arch} ${arch} 0 0 0-${arch * 2} 0`).join('') + 'H7Z';
+  const wheels = axles.map((x) => `<path d="M${x - radius} ${axleY}a${radius} ${radius} 0 1 0 ${radius * 2} 0a${radius} ${radius} 0 1 0-${radius * 2} 0Z M${x - hub} ${axleY}a${hub} ${hub} 0 1 0 ${hub * 2} 0a${hub} ${hub} 0 1 0-${hub * 2} 0Z" fill="#fff" fill-rule="evenodd"/>`).join('');
+  return { body: `<path d="${profile.side}${sill}${profile.glass ?? ''}" fill="#fff" fill-rule="evenodd"/>`, wheels };
+}
+
+export function vehicleSide(style, { stripe = false, heightDelta } = {}) {
+  const profile = profiles[style] ?? profiles.coupe;
+  const heightDiagram = Number.isFinite(heightDelta);
+  const baseShift = -(profile.lift ?? 0);
+  const sedanOffset = heightDiagram && style === 'sedan' ? SILL_Y - SEDAN_SILL_Y : 0;
+  // Use a common baseline for the diagram so the options can be compared at a glance.
+  const shift = heightDiagram ? baseShift + sedanOffset - heightDelta * .12 : baseShift;
+  const { body, wheels } = style === 'sedan' ? splitSedanSide() : drawnSide(profile);
+  const accent = stripe ? `<path d="M3 27h114" stroke="${ACCENT}" stroke-width="5"/>` : '';
+  const sill = SILL_Y + baseShift - (heightDelta ?? 0) * .12;
+  const clearance = heightDiagram ? `<path d="M5 ${ROAD_Y}h110" stroke="currentColor" stroke-width="1.25" opacity=".62"/>`
+    + `<path d="M43 ${sill}h34V${ROAD_Y}H43Z" fill="${ACCENT}" opacity=".2"/>`
+    + `<path d="M60 ${sill}V${ROAD_Y}M55 ${sill}h10m-10 ${ROAD_Y - sill}h10" fill="none" stroke="${ACCENT}" stroke-width="1.5"/>` : '';
+  return svg(heightDiagram ? HEIGHT_BOX : SIDE_BOX, clippedColor(wheels, METAL)
+    + `<g transform="translate(0 ${shift})">${clippedColor(body, METAL, accent)}</g>` + clearance);
+}
+
+export function vehicleTop(style, design) {
+  const roofSelected = design === 'roof';
+  const view = topViews[style] ?? topViews.coupe;
+  const asset = (roofSelected && view.closed) || view.asset;
+  const outline = style === 'sedan' ? sedanTop : `<image href="/${asset}" width="120" height="54"/>`;
+  const roof = style === 'sedan' ? sedanRoof : `<path d="${view.roof}" fill="var(--car-roof)"/>`;
+  const bands = view.bands ?? 'M2 23h116M2 31h116';
+  const overlay = roofSelected ? roof : `<path d="${bands}" stroke="${ACCENT}" stroke-width="3.6"/>`;
+  return svg(TOP_BOX, clippedColor(outline, METAL, overlay));
+}
