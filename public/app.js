@@ -1,7 +1,7 @@
 import { bodyKitIcons } from './body-kit-art.js';
 import { vehicleSide, vehicleTop } from './vehicle-art.js';
 import { buildViewPlan, layoutCells } from './views.js';
-import { BODY_STYLES, categories, groups, FINAL_FRAME, FOUR_VIEW_PANELS, MAX_VEHICLE_NAME, VIEW_ANGLES, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './catalog.js';
+import { BODY_STYLES, categories, groups, FINAL_FRAME, FOUR_VIEW_PANELS, MAX_EDIT_IMAGES, MAX_VEHICLE_NAME, VIEW_ANGLES, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './catalog.js';
 
 const byId = (id) => document.getElementById(id);
 const options = byId('options');
@@ -702,6 +702,36 @@ options.addEventListener('change', () => {
 });
 for (const button of viewButtons) button.addEventListener('click', () => showView(button.dataset.view));
 
+// The chosen wheel's icon, drawn as a plain PNG, shows the model the spoke pattern to copy, so a
+// photographed wheel that merely sounds alike (a stock ten-spoke) is not kept. Theme colors are
+// swapped for fixed drawing colors: dark outlines on white.
+async function wheelDesignDrawing() {
+  const design = build.elements.wheels?.value;
+  const icon = design && design !== 'original' && icons[`wheels.${design}`];
+  if (!icon) return null;
+  const markup = icon.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" ')
+    .replace(/currentColor/g, '#1a211f').replace(/var\(--part-metal\)/g, '#b9c1bd').replace(/var\(--card\)/g, '#ffffff')
+    .replace(/var\(--[a-z-]+\)/g, '#8a908d');
+  const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }));
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 512;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, 512, 512);
+    context.drawImage(image, 0, 0, 512, 512);
+    const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    return png ? new File([png], 'wheel-design.png', { type: 'image/png' }) : null;
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 build.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (renderButton.disabled) return;
@@ -724,6 +754,11 @@ build.addEventListener('submit', async (event) => {
     request.set('photo', await imageForEdit(photo));
     for (const reference of references) {
       request.append(angles.includes(reference) ? 'angle' : 'reference', await imageForEdit(reference));
+    }
+    // The wheel drawing rides along only while the request stays within the service's image limit.
+    if ((layout ? 1 : 0) + 1 + references.length < MAX_EDIT_IMAGES) {
+      const drawing = await wheelDesignDrawing();
+      if (drawing) request.set('design', drawing);
     }
     // A source sheet still being drawn must not take the screen from this render.
     renderStarts += 1;

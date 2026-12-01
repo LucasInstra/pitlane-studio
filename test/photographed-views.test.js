@@ -158,18 +158,80 @@ test('a wheel design and its size travel as one instruction, and the original si
   }
 });
 
+test('a wheel design drawing goes last, is named in the wheel instruction, and needs a new design', async () => {
+  const { edit } = await captureRender([['photo', '#ff0000'], ['design', '#00ff00']], 'preview', [], { paint: 'original', wheels: 'ten-spoke' });
+  assert.deepEqual(edit.images.map((image) => image.color), ['ff0000', '00ff00'], 'the drawing follows the photos');
+  const wheel = edit.prompt.match(/^1\. .*$/m)[0];
+  assert.ok(wheel.includes('Remove the photographed wheel face completely'), 'the photographed design is discarded');
+  assert.ok(wheel.includes('no twisted, curved, paired, split or turbine-shaped spokes'), 'ten-spoke cannot pass for a stock turbine wheel');
+  assert.ok(wheel.includes('The last image is a flat drawing of this exact wheel design.'), 'the drawing is described in the wheel instruction');
+  // Without a drawing the instruction does not mention one.
+  const { edit: plain } = await captureRender([['photo', '#ff0000']], 'preview', [], { paint: 'original', wheels: 'ten-spoke' });
+  assert.ok(!plain.prompt.includes('flat drawing'));
+  // A drawing without a new design, or a request over the image limit, is refused.
+  assert.equal(await failure(await render([['photo', 'red'], ['design', 'green']], 'preview')), '400 A wheel design drawing needs a new wheel design.');
+  const sixImages = [['photo', 'red'], ['angle', 'blue'], ['angle', 'white'], ['angle', 'black'], ['layout', 'green'], ['design', 'gray']];
+  assert.equal(await failure(await render(sixImages, 'sheet', [], { wheels: 'mesh' })), '400 The image service takes at most 5 images per edit.');
+});
+
+test('a GT wing is a numbered change that shows from the front too', async () => {
+  const wing = (await captureRender([['photo', 'red']], 'preview', [], { paint: 'original', spoiler: 'wing' })).edit.prompt;
+  const line = wing.match(/^1\. .*$/m)[0];
+  assert.ok(line.includes('in a front three-quarter or side view the blade and endplates rise above the rear deck'));
+  // From straight ahead it is optional: drawn only when placed correctly, otherwise left out.
+  assert.ok(line.includes('In a straight front view the wing is optional: show it only if you can place it correctly'));
+  assert.ok(line.includes('a missing wing there is acceptable, a wing on, above or in front of the roof is not.'));
+  // A big wing on the deck lid, never a small one and never on or above the roof.
+  assert.ok(line.includes('sized like a real aftermarket wing fitted to this car'));
+  assert.ok(line.includes('never sticks out past the body sides'), 'the wing is never wider than the car');
+  assert.ok(line.includes('its top stays well below the roofline, never on, above or level with the roof'));
+  assert.ok(line.includes('Keep the same wing, at the same height and size, in every view that shows it.'));
+  assert.ok(!wing.includes('## Rear-only'), 'the wing is not a rear-only part');
+  // Without the GT wing chosen, the prompt never mentions a wing.
+  const lip = (await captureRender([['photo', 'red']], 'preview', [], { paint: 'original', spoiler: 'lip' })).edit.prompt;
+  assert.ok(!/\bwing\b/i.test(lip), 'a lip spoiler build never reads the word wing');
+});
+
+test('rear-only parts are optional and anchored to the rear bumper, never forced onto a front view', async () => {
+  const prompt = async (fields) => (await captureRender([['photo', 'red']], 'preview', [], fields)).edit.prompt;
+  const mixed = await prompt({ exhaust: 'dual', diffuser: 'race' });
+  const numbered = mixed.match(/^\d+\. .*$/gm);
+  assert.deepEqual(numbered.length, 1, 'only the body color is a required, numbered change');
+  assert.ok(numbered[0].startsWith('1. Repaint the car in'));
+  assert.ok(mixed.includes('Apply every numbered change below (1 in total)'));
+  assert.ok(mixed.includes('Only if no image shows the rear bumper, leave them out entirely'));
+  // Every view that shows the rear bumper, a rear three-quarter included, gets the same parts.
+  assert.ok(mixed.includes('including a rear three-quarter view, they are required and appear identical in every such view'));
+  assert.ok(mixed.includes('- Exhaust tips exist only at the bottom of the rear bumper'), 'exhaust is listed in the optional block');
+  assert.ok(mixed.includes('Never place them on the front bumper, fog lights, grille, sides, sills or wheels.'));
+  assert.ok(mixed.includes('- A diffuser sits only under the rear bumper'));
+  assert.ok(mixed.indexOf('Rear-only') < mixed.indexOf('Before finishing'), 'the optional block comes before the checklist');
+  // A build of rear parts only still renders, without an empty numbered list.
+  const rearOnly = await prompt({ paint: 'original', exhaust: 'quad' });
+  assert.equal(rearOnly.match(/^\d+\. /gm), null);
+  assert.ok(!rearOnly.includes('Apply every numbered change'));
+  assert.ok(rearOnly.includes('Fit four round polished stainless tips there'));
+});
+
 test('a four-view final places each photo at its angle and asks for every other angle once', async () => {
   const panels = ['photo:front34', 'generate:side', 'photo:rear34', 'generate:front'];
   const { edit } = await captureRender([['photo', '#ff0000'], ['angle', '#0000ff'], ['layout', '#ff00ff']], 'sheet', panels, { exhaust: 'dual' });
   assert.deepEqual(edit.images.map(photo => photo.color), ['ff00ff', 'ff0000', '0000ff']);
   assert.ok(edit.prompt.includes('exactly four panels'));
+  // Panels keep their scale: no zoom on photographed panels, margins everywhere, drawn panels at the same car height.
+  assert.ok(edit.prompt.includes('the car keeps exactly the size and position it has in its source panel, with no zoom and no crop'));
+  assert.ok(edit.prompt.includes('never touching or cut by a panel edge'));
+  // A requested rear part still shows in front panels, over the deck and through the glass.
+  assert.ok(edit.prompt.includes('a front three-quarter panel still shows any requested part at the rear'));
+  assert.ok(edit.prompt.includes('A part asked for by a numbered change follows real geometry, not the photograph'));
+  assert.ok(edit.prompt.includes("the car's height in a drawn panel equals its height in the photographed panels"));
   assert.ok(edit.prompt.includes('- Top left: photographed. Keep the client\'s photo as framed, a front three-quarter view'));
   assert.ok(edit.prompt.includes('- Top right: empty. Render this same car, with the same build, in a side profile view'));
   assert.ok(edit.prompt.includes('- Bottom right: empty. Render this same car, with the same build, in a straight-on front view'));
   assert.ok(!edit.prompt.includes('Do not generate any extra angle'), 'the photographed-only final wording is replaced');
   // Drawn panels carry the build too, so rear parts are not dropped from a generated rear view.
   assert.ok(edit.prompt.includes('a drawn rear panel shows the requested diffuser, exhaust tips and spoiler'));
-  assert.ok(edit.prompt.includes('in any photograph or panel you are asked to draw'));
+  assert.ok(edit.prompt.includes('Wherever the rear bumper is visible, in a photograph or in a panel you are asked to draw'));
 });
 
 test('a four-view plan must be complete, distinct, final-only and match the photos', async () => {
@@ -207,6 +269,14 @@ test('the body style and make anchor the car in every prompt, and the free-text 
   assert.ok(detected.includes('no ceiling, no lamps, light fixtures, light strips, softboxes'));
   assert.ok(detected.includes('never the original surroundings, even partly'), 'the preview wording repeats the studio rule');
   assert.ok(!/overhead strip softbox/.test(detected), 'nothing asks for visible overhead lights');
+  // Every render swaps the plates for the Pitlane plate, and adds none where the photo has none.
+  assert.ok(detected.includes('Replace every license plate, dealer plate or plate holder on the car, front and rear, with a Pitlane studio plate'));
+  assert.ok(detected.includes('only the word PITLANE in clean white capital letters'));
+  assert.ok(detected.includes('with no logo, symbol or icon beside it'), 'the plate carries the name only');
+  assert.ok(detected.includes('one single line of text, the word PITLANE, with no second line, tagline, small print'));
+  assert.ok(detected.includes('Where the car has no plate in the photograph, add none.'));
+  assert.ok(detected.includes('every plate is the black Pitlane plate reading PITLANE'), 'the checklist confirms the plate');
+  assert.ok(!detected.includes('with its license plate.'), 'the studio rule no longer keeps the original plate');
   const roof = await prompt({ livery: 'roof' });
   assert.ok(roof.includes('This is not a "floating roof" or blacked-out greenhouse'), 'the black roof names the style it must not become');
   assert.ok(roof.includes('the wide panel that runs from the roof down to the trunk lid'), 'a sedan rear pillar stays body color');
