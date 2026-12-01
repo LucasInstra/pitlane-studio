@@ -1,6 +1,6 @@
 # Pitlane image prompt
 
-Edit the paragraphs below and keep the headings as written. **Shared** applies to every image. **Final** edits the composition already present in the first input: either the main photo or a sheet assembled from real photos chosen by the studio. `{{view_count}}` is the number of photographed views in that composition. **Final four views** replaces **Final** when the studio asks for a 2×2 sheet that fills missing angles; `{{panel_list}}` lists each panel as photographed or to generate. **Preview** is independent. Only the changes selected in the build sheet are included; the server numbers them and fills `{{change_count}}`. **Checklist** closes every prompt. `{{vehicle}}` in **Shared** is filled from the body style and the optional make and model set in the design bay. Write each change so it stands on its own: never make one change depend on whether another is selected. The server reads this file on each render.
+Edit the paragraphs below and keep the headings as written. **Shared** applies to every image. **Final** edits the composition already present in the first input: either the main photo or a sheet assembled from real photos chosen by the studio. `{{view_count}}` is the number of photographed views in that composition. **Final four views** replaces **Final** when the studio asks for a 2×2 sheet that fills missing angles; `{{panel_list}}` lists each panel as photographed or to generate. **Preview** is independent. Only the changes selected in the build sheet are included; the server numbers them and fills `{{change_count}}`. **Checklist** closes every prompt. `{{vehicle}}` in **Shared** is filled from the body style and the optional make and model set in the design bay. Write each change so it stands on its own: never make one change depend on whether another is selected. The one exception is the wheel: the server joins the wheel design and the wheel size into a single instruction, adding **size.original** when a new design keeps the photographed size and **size.keep-design** when only the size changes; those two sections are not menu options. The server reads this file on each render.
 
 ## Shared
 
@@ -12,11 +12,13 @@ Add nothing the photographs do not show. Every part in the result must be visibl
 
 Keep the car's real-world proportions exactly: overall length to height, wheelbase, front and rear overhangs, hood and roof length, roof height and window depth, wheel diameter relative to body height, and track width. Never shorten, shrink, stretch, round off or exaggerate the body; it must never look like a toy, a scale model or a cartoon. Keep the photographed perspective and never exaggerate its lens distortion; in a panel you are asked to draw, use a natural, slightly long lens, never a wide-angle lens that bulges the nearest corner.
 
+Wheels and tires keep their real-world size. The tire's outer diameter always stays exactly as photographed, so the tire fills its arch as it does in the photograph; only a ride-height change moves the body and changes the gap between tire and arch. Unless a numbered change sets a new wheel size, the rim diameter and the visible sidewall height stay as photographed too; a typical car wheel fills well under half of the body height. A new wheel design, finish or tire change alters only what is inside that same circle, never its size. Never enlarge the wheels for a sportier look.
+
 Render small details with photographic sharpness. Wheels: perfectly round rims that follow the photographed perspective, the same spoke count and spoke shape on every wheel, crisp spoke edges and machined faces, visible lug nuts and valve stem where the angle shows them, a defined rim lip, and tires with a crisp sidewall and tread edge, never melted, smeared or warped. On wheels kept from the photographs, the center caps show the car's own brand logo exactly as photographed, small, round, centered and sharp. New wheels get a plain center cap or the car's own brand logo; never another brand's logo and never a distorted one. Badges and emblems on the grille, tailgate, fenders and doors keep their exact photographed shape, size, position and finish; chrome and black lettering stays clean and evenly spaced. Where a badge is too small to read in the photographs, keep it as the same simple shape instead of inventing letters.
 
 {{vehicle}}
 
-Replace the surroundings with the Pitlane photo studio: seamless neutral light-gray cyclorama, matte gray floor, broad overhead strip softbox and a soft camera-left fill, daylight white balance, natural contact shadows and realistic reflections. Improve lighting without moving the camera, rotating the car, or reconstructing anything outside the photographed frame.
+Always place the car in the Pitlane photo studio, whatever the photograph shows around it. Remove every part of the original surroundings: walls, signs and logos on walls, doors, windows, shelves, furniture, plants, people, other vehicles and objects, and the original floor; only the car itself remains, with its license plate. The studio is a seamless light-gray cyclorama wall that curves smoothly into a matte light-gray floor, with no visible corner or horizon line. Nothing hangs above the car: no ceiling, no lamps, light fixtures, light strips, softboxes, rigging or equipment anywhere in the frame; the soft, even, daylight-balanced light comes from large diffusers outside the picture. Keep natural contact shadows under the tires and subtle reflections on the floor. Improve lighting without moving the camera, rotating the car, or reconstructing anything outside the photographed frame.
 
 ## Final
 
@@ -32,15 +34,15 @@ Photographed panels keep their real angle and framing. Empty panels are the only
 
 ## Preview
 
-Deliver one studio photograph from the first photo's exact viewing angle. Keep the same visible parts of the car; do not turn it to show an unseen side. No captions, graphics, or text overlays.
+Deliver one studio photograph from the first photo's exact viewing angle. Keep the same visible parts of the car; do not turn it to show an unseen side. The background is always the plain Pitlane studio described above, never the original surroundings, even partly. No captions, graphics, or text overlays.
 
 ## Checklist
 
-Before finishing, check that every wheel is round, sharp and has the same design and spoke count in every view, and that every badge and center cap matches the photographs. Then check the result against each numbered change. Every change on a part inside the photographed frame or inside a panel you are asked to draw must be clearly visible, including small ones such as wheel color, roof color, window tint and caliper color. A change on a part that no panel shows stays out of the image; never rotate the car or add an angle beyond the panels requested to show it.
+Before finishing, check that nothing of the original surroundings is left and no lamp, light fixture or ceiling is visible, that every tire has the photographed outer diameter, and that every wheel is round, sharp and has the same design and spoke count in every view, and that every badge and center cap matches the photographs. Then check the result against each numbered change. Every change on a part inside the photographed frame or inside a panel you are asked to draw must be clearly visible, including small ones such as wheel color, roof color, window tint and caliper color. A change on a part that no panel shows stays out of the image; never rotate the car or add an angle beyond the panels requested to show it.
 
 ## Selected changes
 
-Apply all {{change_count}} numbered changes below to the vehicle in every view. Each one is required, not a suggestion; when two changes touch the same area, the more specific one wins for that area.
+Apply every numbered change below ({{change_count}} in total) to the vehicle in every view. Each one is required, not a suggestion; when two changes touch the same area, the more specific one wins for that area.
 
 ### paint.red
 
@@ -100,27 +102,27 @@ Apply a dark tint to the side and rear windows, about 15% light transmission, so
 
 ### wheels.five-spoke
 
-Replace all four wheels with new forged five-spoke wheels, drawn exactly as described here rather than copied from the photographed wheels: exactly five wide, straight spokes running from a small center hub to the rim edge, with five large open triangular gaps between them that show the brake behind. Same design on every wheel.
+Replace the face of every wheel with a new forged five-spoke design: exactly five wide, straight spokes running from a small center hub to the rim edge, with five large open triangular gaps between them that show the brake behind. Same design on every wheel; only the face inside the rim is new.
 
 ### wheels.mesh
 
-Replace all four wheels with new cross-spoke mesh wheels, drawn exactly as described here rather than copied from the photographed wheels: many thin spokes that cross each other in a dense diamond lattice filling the whole wheel face, surrounded by a polished outer lip. Same design on every wheel.
+Replace the face of every wheel with a new cross-spoke mesh design: many thin spokes that cross each other in a dense diamond lattice filling the whole wheel face, inside a polished outer lip. Same design on every wheel; only the face inside the rim is new.
 
 ### wheels.turbofan
 
-Replace all four wheels with new rally turbofan wheels, drawn exactly as described here rather than copied from the photographed wheels: a nearly solid, flat disc face pierced by about twelve narrow curved slots arranged around the hub like the blades of a turbine fan. Same design on every wheel.
+Replace the face of every wheel with a new rally turbofan design: a nearly solid, flat disc face pierced by about twelve narrow curved slots arranged around the hub like the blades of a turbine fan. Same design on every wheel; only the face inside the rim is new.
 
 ### wheels.ten-spoke
 
-Replace all four wheels with new forged ten-spoke wheels, drawn exactly as described here rather than copied from the photographed wheels: exactly ten thin, straight, evenly spaced spokes running from the center hub to the rim edge, with ten narrow gaps between them. Same design on every wheel.
+Replace the face of every wheel with a new forged ten-spoke design: exactly ten thin, straight, evenly spaced spokes running from the center hub to the rim edge, with ten narrow gaps between them. Same design on every wheel; only the face inside the rim is new.
 
 ### wheels.y-spoke
 
-Replace all four wheels with new Y-spoke wheels, drawn exactly as described here rather than copied from the photographed wheels: five spokes that each leave the center hub as a single arm and split into a Y halfway out, so ten spoke tips meet the rim edge. Same design on every wheel.
+Replace the face of every wheel with a new Y-spoke design: five spokes that each leave the center hub as a single arm and split into a Y halfway out, so ten spoke tips meet the rim edge. Same design on every wheel; only the face inside the rim is new.
 
 ### wheels.deep-dish
 
-Replace all four wheels with new deep-dish wheels, drawn exactly as described here rather than copied from the photographed wheels: a wide, polished, stepped outer lip that takes about a quarter of the wheel radius, with short spokes set far back inside the barrel around the hub. Same design on every wheel.
+Replace the face of every wheel with a new deep-dish design: a wide, polished, stepped outer lip around short spokes set far back inside the barrel around the hub. Same design on every wheel; only the face inside the rim is new.
 
 ### rim.silver
 
@@ -146,17 +148,25 @@ Finish every visible wheel in metallic gold, spokes and outer lip included, what
 
 Finish every visible wheel in gloss white, spokes and outer lip included, whatever the wheel design.
 
+### size.original
+
+Size: exactly the photographed wheel size. Copy the photographed tire: the same outer diameter, the same sidewall thickness (the band of black rubber between the rim edge and the tread) and the same rim diameter. The new wheel must not look any bigger or more low-profile than the photographed one.
+
+### size.keep-design
+
+Keep the photographed wheel design on the larger rim: the same spoke pattern, scaled to the new rim diameter.
+
 ### size.plus1
 
-Fit wheels one inch larger in diameter than the photographed wheels, with a lower-profile tire so the overall wheel and tire diameter stays the same.
+Size: a rim one inch larger than photographed, for example from 16 to 17 inches. The tire's outer diameter stays exactly as photographed, so the whole wheel and tire is the same size as before; only the rim grows into the tire and the sidewall gets slimmer. The sidewall keeps about 85% of its photographed thickness: still a thick, clearly visible band of black rubber. A modest street upgrade, not a low-profile look.
 
 ### size.plus2
 
-Fit wheels two inches larger in diameter than the photographed wheels, with a lower-profile tire so the overall wheel and tire diameter stays the same.
+Size: a rim two inches larger than photographed, for example from 16 to 18 inches. The tire's outer diameter stays exactly as photographed, so the whole wheel and tire is the same size as before; only the rim grows into the tire and the sidewall gets slimmer. The sidewall keeps about 70% of its photographed thickness: a sporty low-profile tire, clearly slimmer than a one-inch step but still an obvious band of rubber.
 
 ### size.plus3
 
-Fit wheels three inches larger in diameter than the photographed wheels, with a thin low-profile tire so the overall wheel and tire diameter stays the same.
+Size: a rim three inches larger than photographed, for example from 16 to 19 inches. The tire's outer diameter stays exactly as photographed, so the whole wheel and tire is the same size as before; only the rim grows into the tire and the sidewall gets slimmer. The sidewall keeps about 55% of its photographed thickness: a thin, aggressive low-profile tire, the slimmest of the three steps.
 
 ### tyres.letters
 
@@ -236,7 +246,7 @@ Add bolt-on fender flares around every wheel arch, in body color, so the arches 
 
 ### fenders.widebody
 
-Fit a widebody kit with substantially wider front and rear fenders blended into the body, in body color, and fill the wider arches with matching wider wheels and tires.
+Fit a widebody kit with substantially wider front and rear fenders blended into the body, in body color, and fill the wider arches with matching wider wheels and tires of the photographed diameter.
 
 ### hood.vented
 
