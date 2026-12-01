@@ -27,7 +27,6 @@ let vehicleRecognition = false;
 let detectingVehicle = false;
 let vehicleDetected = false;
 let bodyTouched = false;
-let provider;
 let acceptsWebp = true;
 let engineMessage = 'Checking render engine…';
 let rendering = null;
@@ -327,19 +326,20 @@ function updateControls(message) {
   const generated = plan?.panels?.filter(({ kind }) => kind === 'generate').length ?? 0;
   byId('layout-help').textContent = !photo ? 'Finals are 16:9 landscape PNGs.'
     : plan?.error ? `Final: ${plan.error}`
-    : generated ? `16:9 final: 2×2 sheet with ${views} photographed and ${generated} generated ${generated === 1 ? 'view' : 'views'}, in one image edit.`
-      : views === 1 ? '16:9 final from this photo, in its own framing. Load more photos of the car to show more angles.'
-        : `16:9 final: your ${views} photos in one sheet, using one image edit.`;
+    : generated ? `Final: 2×2 sheet, ${views} of your photos and ${generated} drawn ${generated === 1 ? 'view' : 'views'}.`
+      : views === 1 ? 'Final: 16:9 from this photo. Add photos for more angles.'
+        : `Final: your ${views} photos in one 16:9 sheet.`;
   if (!message) {
     if (!renderingEnabled) message = engineMessage;
     else if (!photo) message = 'Load a client car photo to start.';
     else if (!changes) message = 'Select at least one change to render.';
     else {
-      message = `Rendering sends ${references.length ? 'these photos' : 'this photo'} and the build sheet to ${provider}.`;
       // The model is told never to invent an unseen angle, so rear parts need a photo of the rear.
       const rear = fittedParts().filter(({ category }) => category.rearOnly).map(({ category }) => category.label.toLowerCase());
       const rearPanel = plan?.panels?.some(({ angle }) => angle.id.startsWith('rear'));
-      if (rear.length && !rearPanel) message += ` ${rear.join(' and ')} only show if a photo shows the rear of the car.`.replace(/^ ./, (c) => c.toUpperCase());
+      message = rear.length && !rearPanel
+        ? `Ready to render. ${rear.join(' and ')} only show if a photo shows the rear of the car.`.replace(/\. ./, (c) => c.toUpperCase())
+        : 'Ready to render.';
     }
   }
   byId('render-help').textContent = message;
@@ -455,7 +455,11 @@ function selectPhotos() {
   byId('photo-detail').textContent = photo
     ? `${photos.length > 1 ? `Preview photo: ${photo.name} · ` : ''}${photoSizes.get(photo)}`
     : 'JPG, PNG or WebP · up to 8 MB each · up to 4 photos. Whole car in frame, wheels visible.';
-  byId('load-label').textContent = photos.length ? 'Replace photos' : 'Load photos';
+  // Loading is the first step; once photos are in, rendering is the main action, so replacing them steps back.
+  const loadLabel = byId('load-label');
+  loadLabel.textContent = photos.length ? 'Replace photos' : 'Load photos';
+  loadLabel.classList.toggle('load', !photos.length);
+  loadLabel.classList.toggle('secondary', photos.length > 0);
   byId('more-photos').hidden = byId('add-photos').hidden = !photos.length || photos.length >= 1 + MAX_REFERENCE_PHOTOS;
 }
 
@@ -939,7 +943,6 @@ try {
   const status = await response.json();
   renderingEnabled = status.renderingEnabled;
   vehicleRecognition = status.vehicleRecognition === true;
-  provider = status.provider;
   acceptsWebp = status.acceptsWebp !== false;
   engineMessage = status.setupMessage;
 } catch {
