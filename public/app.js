@@ -1,9 +1,13 @@
 import { bodyKitIcons } from './body-kit-art.js';
 import { vehicleSide, vehicleSpoiler, vehicleTop } from './vehicle-art.js';
-import { buildViewPlan, layoutCells } from './views.js';
-import { BODY_STYLES, categories, groups, FINAL_FRAME, PRODUCT_PARTS, FOUR_VIEW_PANELS, MAX_EDIT_IMAGES, MAX_VEHICLE_NAME, VIEW_ANGLES, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './catalog.js';
+import { buildViewPlan, finalModes, layoutCells, studioViewPlan } from './views.js';
+import { BODY_STYLES, categories, groups, FINAL_FRAME, PRODUCT_PARTS, MAX_EDIT_IMAGES, MAX_VEHICLE_NAME, VIEW_ANGLES, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './catalog.js';
 
 const byId = (id) => document.getElementById(id);
+const shortName = (name, max = 26) => {
+  const base = name.replace(/\.[a-z0-9]+$/i, '');
+  return base.length <= max ? base : `${base.slice(0, max - 9).trimEnd()}…${base.slice(-8).trimStart()}`;
+};
 // Form field of a category toggle, for example "spoiler-black".
 const toggleName = (category) => `${category.id}-${category.toggle.id}`;
 const options = byId('options');
@@ -370,7 +374,7 @@ productBox.innerHTML = `
       </div>
     </div>
     <label class="product-apply">Apply to <select id="product-part"></select></label>
-    <p class="help" id="product-help">Use a clean photo of the part alone. Product links are not supported: save the image from the shop and upload it here.</p>
+    <p class="help" id="product-help">Product links aren't supported: upload the image.</p>
   </div>`;
 panels.prepend(productBox);
 const productPart = productBox.querySelector('#product-part');
@@ -394,7 +398,7 @@ function lockProductPart() {
   const original = category && options.querySelector(`input[name="${category.id}"][value="original"]`);
   if (original) original.checked = true;
 }
-const productHelp = () => `Renders use your product in place of the ${productCategory().label.toLowerCase()} options.`;
+const productHelp = () => '';
 function updateProduct() {
   const loaded = Boolean(product);
   productBox.querySelector('#product-card').hidden = !loaded;
@@ -402,7 +406,8 @@ function updateProduct() {
   productBox.classList.toggle('loaded', loaded);
   if (loaded) {
     productBox.querySelector('#product-thumb').src = product.url;
-    productBox.querySelector('#product-name').textContent = product.file.name.replace(/\.[a-z0-9]+$/i, '');
+    productBox.querySelector('#product-name').textContent = shortName(product.file.name);
+    productBox.querySelector('#product-name').title = product.file.name;
     productBox.querySelector('#product-detail').textContent = `Uploaded image · ${product.size}`;
   }
 }
@@ -432,7 +437,7 @@ function removeProduct() {
   updateProduct();
   const help = productBox.querySelector('#product-help');
   help.classList.remove('error');
-  help.textContent = 'Use a clean photo of the part alone. Product links are not supported: save the image from the shop and upload it here.';
+  help.textContent = "Product links aren't supported: upload the image.";
 }
 const productFile = productBox.querySelector('#product-file');
 productFile.addEventListener('change', () => {
@@ -563,7 +568,8 @@ function updatePartRow(category, option) {
   icon.querySelector('.swatch')?.classList.toggle('rim', category.id === 'rim');
   const designs = category.options.length - 1;
   value.textContent = option?.label ?? (category.id === 'wheels' ? `${designs} designs` : 'Original');
-  pick.textContent = mine ? product.file.name.replace(/\.[a-z0-9]+$/i, '') : option?.label ?? '';
+  pick.textContent = mine ? shortName(product.file.name) : option?.label ?? '';
+  pick.title = mine ? product.file.name : '';
   badge.hidden = !mine;
   panel.classList.toggle('fitted', Boolean(option));
   panel.classList.toggle('mine', mine);
@@ -597,7 +603,6 @@ function updateMenu() {
     return item;
   }));
   byId('summary-empty').hidden = fitted.length > 0;
-  byId('summary-hint').hidden = fitted.length > 0;
   byId('copy-build').hidden = !fitted.length;
   updateSummaryOverflow();
 }
@@ -692,24 +697,19 @@ function updateControls(message) {
   sheetButton.disabled = renderButton.disabled || Boolean(plan?.error);
   byId('render-label').textContent = rendering === 'preview' ? 'Rendering…' : 'Quick preview';
   byId('sheet-label').textContent = rendering === 'sheet' ? 'Generating…' : 'Generate final';
-  const views = 1 + selectedAngles().length;
-  const generated = plan?.panels?.filter(({ kind }) => kind === 'generate').length ?? 0;
-  byId('layout-help').textContent = !photo ? ''
-    : plan?.error ? `Final: ${plan.error}`
-    : generated ? `Final: 2×2 sheet, ${views} of your photos and ${generated} drawn ${generated === 1 ? 'view' : 'views'}.`
-      : views === 1 ? 'Final: 16:9 from this photo. Add photos for more angles.'
-        : `Final: your ${views} photos in one 16:9 sheet.`;
+  // The state line above the buttons already says "load a photo" or "pick a part", and the final's
+  // layout is described under Final layout, so this line only speaks when something needs action:
+  // renders off, a mixed photo set, a rear part no photo shows, or a render's outcome.
   if (!message) {
     if (!renderingEnabled) message = engineMessage;
-    else if (!photo) message = 'Load a client car photo to start. Finals are 16:9 landscape PNGs.';
-    else if (photosMismatch) message = 'These photos look like different car models. Fix the set or use "They are the same car".';
-    else if (!changes) message = 'Select at least one change to render.';
+    else if (!photo || !changes) message = '';
+    else if (photosMismatch) message = 'Different car models in the photos. Fix the set or use "They are the same car".';
     else {
       // The model is told never to invent an unseen angle, so rear parts need a photo of the rear.
       const rear = fittedParts().filter(({ category }) => category.rearOnly).map(({ category }) => category.label.toLowerCase());
       const rearPanel = plan?.panels?.some(({ angle }) => angle.id.startsWith('rear'));
       message = rear.length && !rearPanel
-        ? `${rear.join(' and ')} only show if a photo shows the rear of the car.`.replace(/^./, (c) => c.toUpperCase())
+        ? `${rear.join(' and ')} need a photo of the rear.`.replace(/^./, (c) => c.toUpperCase())
         : '';
     }
   }
@@ -919,18 +919,29 @@ function selectPhotos() {
   }
   const limit = 1 + MAX_REFERENCE_PHOTOS;
   byId('photo-count').textContent = `${photos.length} / ${limit}`;
-  byId('photo-detail').textContent = photos.length > 1 ? 'Choose a photo as your main view'
-    : photo ? `${photo.name} · ${photoSizes.get(photo)}`
-      : 'JPG, PNG or WebP · up to 8 MB each · up to 4 photos of the same car. Whole car in frame, wheels visible.';
+  // One photo shows its name and size on one line: the size never wraps, the name is cut to fit.
+  const detail = byId('photo-detail');
+  detail.classList.toggle('file-line', photos.length === 1);
+  detail.title = photos.length === 1 ? photo.name : '';
+  if (photos.length === 1) {
+    const name = document.createElement('span');
+    // Short enough to fit next to the size in the narrowest rail, so the cut stays in the middle.
+    name.textContent = shortName(photo.name, 18);
+    const size = document.createElement('span');
+    size.textContent = ` · ${photoSizes.get(photo)}`;
+    detail.replaceChildren(name, size);
+  } else {
+    detail.textContent = photos.length > 1 ? 'Pick the main view' : 'Up to 4 photos of the same car · JPG, PNG or WebP, 8 MB.';
+  }
   // Loading is the first step; once photos are in, replacing the set is a quiet link.
   byId('load-label').hidden = !photos.length;
   byId('add-photos').hidden = !photos.length || photos.length >= limit;
 }
 
 // Every photo is part of the final. With more than one, the studio picks the preview photo,
-// and for Four views the camera angle of each.
+// and for Four views the camera angle of each. Studio views send the photos as references only.
 function selectedAngles() {
-  return photos.length > 1 ? references : [];
+  return photos.length > 1 && !viewPlan()?.studio ? references : [];
 }
 
 // The optional make and model tools only make sense with a photo loaded, and the detect button
@@ -945,7 +956,7 @@ function updateVehicleTools() {
 // its camera angle (Four views) and a remove button. An add tile closes the grid.
 function updateReferenceList() {
   updateVehicleTools();
-  byId('final-views').hidden = photos.length < 2;
+  byId('final-views').hidden = photos.length < 1;
   const tiles = photos.map((file, index) => {
     const tile = document.createElement('div');
     tile.className = `photo-tile${index === mainIndex ? ' main' : ''}`;
@@ -1001,51 +1012,85 @@ function updateReferenceList() {
   byId('first-photo').hidden = photos.length > 0;
 }
 
+// Final layouts depend on how many photos the car has (views.js `finalModes`, default first):
+// one photo → the photo itself, Four views on request (not recommended); two → the photos side by
+// side, or Four views; three → Four views with the missing angle drawn, or the photos; four → the
+// photos, or Studio views (every panel redrawn at a studio angle). A new photo count switches to
+// its default and says so; the studio's pick then holds until the count changes again.
 // Four views: each photo keeps the angle the studio assigns (guessed from its file name at
 // first); views.js fills the remaining panels so no angle appears twice.
 const angleChoice = new Map();
 const planMode = () => document.querySelector('input[name=plan]:checked')?.value || 'photos';
-const fourViewsAvailable = () => photos.length > 1 && photos.length < FOUR_VIEW_PANELS.length;
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four'];
+let planCount = 0;
+
+function syncPlanModes() {
+  const modes = finalModes(photos.length);
+  for (const input of document.querySelectorAll('input[name=plan]')) {
+    const offered = modes.includes(input.value);
+    input.disabled = !offered;
+    input.closest('label').hidden = !offered;
+  }
+  document.querySelector('.final-views input[value=photos] + span').textContent = photos.length === 1 ? 'This photo' : 'Your photos';
+  if (photos.length !== planCount) {
+    planCount = photos.length;
+    if (modes.length) document.querySelector(`input[name=plan][value=${modes[0]}]`).checked = true;
+  } else if (!modes.includes(planMode()) && modes.length) {
+    document.querySelector(`input[name=plan][value=${modes[0]}]`).checked = true;
+  }
+}
 
 function viewPlan() {
-  if (planMode() !== 'four' || !fourViewsAvailable()) return null;
-  return buildViewPlan([photo, ...references], angleChoice);
+  const mode = planMode();
+  if (!finalModes(photos.length).includes(mode)) return null;
+  if (mode === 'studio') return studioViewPlan();
+  if (mode === 'four') return buildViewPlan([photo, ...references], angleChoice);
+  return null;
 }
 
 // What the source sheet contains: null cells stay empty for the model to fill. A single photo
-// needs no sheet; it keeps its own proportions.
+// needs no sheet; it keeps its own proportions. Studio views have no sheet: the photos go as
+// references and every panel is drawn.
 function layoutSpec() {
-  if (photos.length < 2) return null;
+  if (!photos.length) return null;
   const plan = viewPlan();
-  if (plan?.error) return null;
+  if (plan?.error || plan?.studio) return null;
   if (plan) return { files: plan.panels.map(({ file }) => file) };
+  if (photos.length < 2) return null;
   return { files: [photo, ...references] };
 }
 
+// The help under the layout says what the final will be; the notice under it warns about drawn
+// angles, louder when the choice is not recommended.
 function renderPanelPlan() {
-  const available = fourViewsAvailable();
-  const fourInput = document.querySelector('.final-views input[value=four]');
-  fourInput.disabled = !available;
-  fourInput.closest('label').hidden = !available;
-  if (!available && fourInput.checked) document.querySelector('.final-views input[value=photos]').checked = true;
-  const four = planMode() === 'four' && available;
+  syncPlanModes();
+  const mode = planMode();
+  const count = photos.length;
   const plan = viewPlan();
+  const four = mode === 'four' && Boolean(plan);
   angleOptions.classList.toggle('four', four);
-  byId('views-help').textContent = four
-    ? 'Set the camera angle of each photo. The model draws the missing angles; they are an estimate, so check lamps, badges and trim before sharing.'
-    : photos.length >= FOUR_VIEW_PANELS.length
-      ? 'The final shows your four photos in a 2×2 sheet.'
-      : 'The final shows your photos side by side, or choose Four views to let the model complete a 2×2 sheet.';
   for (const select of angleOptions.querySelectorAll('select')) {
     const file = photos[Number(select.dataset.file)];
     select.hidden = !four;
     if (angleChoice.has(file)) select.value = angleChoice.get(file);
   }
+  // One short line says what the final is; the highlighted notice appears only for a choice that is
+  // not recommended (four views from one photo, every panel drawn) or a plan that cannot work.
+  const drawn = plan?.panels?.filter(({ kind }) => kind === 'generate').map(({ angle }) => angle.label) ?? [];
+  const word = NUMBER_WORDS[count] ?? String(count);
+  byId('views-help').textContent = {
+    photos: count === 1 ? 'This photo in the studio.' : `Your ${word} photos, nothing drawn.`,
+    four: count === 1 ? `This photo + ${drawn.length} drawn angles.` : `Your ${word} photos + ${drawn.join(', ')} drawn.`,
+    studio: 'Four studio angles drawn from your photos.'
+  }[mode] ?? '';
   const summary = byId('panel-plan');
-  summary.hidden = !four;
-  summary.classList.toggle('error', Boolean(plan?.error));
-  summary.textContent = !four ? '' : plan?.error
-    || `The model generates: ${plan.panels.filter(({ kind }) => kind === 'generate').map(({ angle }) => angle.label).join(', ')}.`;
+  const notice = plan?.error ? ['error', plan.error]
+    : mode === 'four' && count === 1 ? ['warn', 'Not recommended: three angles guessed from one photo.']
+      : mode === 'studio' ? ['warn', 'Every panel is drawn. Check it against your photos.']
+        : null;
+  summary.hidden = !notice;
+  summary.textContent = notice?.[1] ?? '';
+  summary.className = `plan-summary ${notice?.[0] ?? ''}`;
 }
 
 // Give the editor real pixels at every requested camera angle rather than a list of views to invent.
@@ -1304,6 +1349,7 @@ async function detectVehicle({ checkPhotos = false } = {}) {
         help.classList.remove('error');
         help.textContent = 'Jev is not sure about the model. Pick the closest one:';
         showVehicleSuggestions(result);
+        askForModel(result);
       }
     } else {
       vehicleName.value = result.vehicle.slice(0, MAX_VEHICLE_NAME);
@@ -1315,7 +1361,8 @@ async function detectVehicle({ checkPhotos = false } = {}) {
       } else {
         help.classList.remove('error');
         const percent = Math.round(confidence * 100);
-        help.textContent = `${result.vehicle}${result.model ? '' : ' (make only)'} · ${percent}% confidence. Check the make and model before rendering.`;
+        help.textContent = `Detected · ${percent}%${result.model ? '' : ' · make only'}`;
+        if (!result.model) askForModel(result, { makeOnly: true });
       }
     }
   } catch (error) {
@@ -1408,9 +1455,8 @@ vehicleName.addEventListener('keydown', (event) => {
   }
 });
 
-// The candidates become one-click buttons, so an ambiguous photo still saves typing.
-function showVehicleSuggestions(result) {
-  const box = byId('vehicle-suggestions');
+// Jev's candidates for an ambiguous photo: its answer first, then the runners-up, with their odds.
+function vehicleCandidates(result) {
   const options = [{ label: result.vehicle, probability: result.confidence }];
   for (const alternative of Array.isArray(result.alternatives) ? result.alternatives : []) {
     if (!alternative || typeof alternative.label !== 'string') continue;
@@ -1419,25 +1465,74 @@ function showVehicleSuggestions(result) {
       probability: alternative.probability
     });
   }
-  box.replaceChildren(...options.map(({ label, probability }) => {
+  return options;
+}
+
+function pickVehicle(label) {
+  vehicleName.value = label.slice(0, MAX_VEHICLE_NAME);
+  vehicleDetected = true;
+  byId('vehicle-suggestions').hidden = true;
+  const help = byId('vehicle-help');
+  help.classList.remove('error');
+  help.textContent = '';
+  refreshView();
+  updateControls();
+}
+
+// The candidates also stay under the field as one-click buttons once the popup is closed.
+function showVehicleSuggestions(result) {
+  const box = byId('vehicle-suggestions');
+  box.replaceChildren(...vehicleCandidates(result).map(({ label, probability }) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'button secondary';
     button.textContent = `${label} (${Math.round((Number(probability) || 0) * 100)}%)`;
-    button.addEventListener('click', () => {
-      vehicleName.value = label.slice(0, MAX_VEHICLE_NAME);
-      vehicleDetected = true;
-      box.hidden = true;
-      const help = byId('vehicle-help');
-      help.classList.remove('error');
-      help.textContent = `${label} selected. Check the make and model before rendering.`;
-      refreshView();
-      updateControls();
-    });
+    button.addEventListener('click', () => pickVehicle(label));
     return button;
   }));
   box.hidden = false;
 }
+
+// When Jev does not get the car on the first try (a close call between models, or the make
+// without a model), a popup recommends choosing the model and lists what Jev hesitated between.
+const modelDialog = byId('model-dialog');
+function askForModel(result, { makeOnly = false } = {}) {
+  const choices = makeOnly
+    ? (Array.isArray(result.options) ? result.options : []).slice(0, 8).map((label) => ({ label: `${result.make} ${label}` }))
+    : vehicleCandidates(result);
+  if (!choices.length) return;
+  byId('model-dialog-text').textContent = makeOnly
+    ? `Jev recognized the make (${result.make}) but not the model. Choosing it is recommended: the make and model keep the car's shape in every render, especially in drawn angles.`
+    : 'Jev was not sure which model this is. Choosing it is recommended: the make and model keep the car\'s shape in every render, especially in drawn angles.';
+  byId('model-dialog-choices').replaceChildren(...choices.map(({ label, probability }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'model-choice';
+    const name = document.createElement('span');
+    name.textContent = label;
+    button.append(name);
+    if (Number.isFinite(Number(probability))) {
+      const percent = Math.round(Number(probability) * 100);
+      const odds = document.createElement('small');
+      odds.textContent = `${percent}%`;
+      const bar = document.createElement('i');
+      bar.style.setProperty('--odds', `${percent}%`);
+      button.append(odds, bar);
+    }
+    button.addEventListener('click', () => {
+      pickVehicle(label);
+      modelDialog.close();
+    });
+    return button;
+  }));
+  if (!modelDialog.open) modelDialog.showModal();
+}
+byId('model-dialog-type').addEventListener('click', () => {
+  modelDialog.close();
+  byId('vehicle-panel').open = true;
+  vehicleName.focus();
+});
+byId('model-dialog-skip').addEventListener('click', () => modelDialog.close());
 
 byId('detect-vehicle').addEventListener('click', () => void detectVehicle());
 // The check is a suggestion like the rest of the detection: the studio can overrule it for this set.
@@ -1446,7 +1541,7 @@ byId('keep-photos').addEventListener('click', () => {
   photosMismatch = false;
   const help = byId('vehicle-help');
   help.classList.remove('error');
-  help.textContent = 'Using the photos as they are. Check the make and model before rendering.';
+  help.textContent = '';
   updateControls();
 });
 // Typing a name closes the suggestion list; the detected flag stays so a new photo clears it.
@@ -1584,6 +1679,7 @@ build.addEventListener('submit', async (event) => {
     const layout = spec ? await createSourceLayout(spec.files) : null;
     if (layout) request.set('layout', layout);
     for (const { kind, angle } of plan?.panels ?? []) request.append('panel', `${kind}:${angle.id}`);
+    if (plan?.studio) request.set('plan', 'studio');
     request.set('photo', await imageForEdit(photo));
     for (const reference of references) {
       request.append(angles.includes(reference) ? 'angle' : 'reference', await imageForEdit(reference));
@@ -1631,7 +1727,8 @@ build.addEventListener('submit', async (event) => {
     release(previousSource);
     // Show what was just rendered; Compare stays one click away for a preview.
     showView(output);
-    message = output === 'sheet' ? 'Final ready. Compare the bodywork, lamps and badges with your photos before sharing.' : 'Preview ready. Use Compare to check it against the original, or download the PNG.';
+    // A preview speaks for itself on screen; a final is what goes to the client, so it keeps one check.
+    message = output === 'sheet' ? 'Final ready. Check lamps and badges against your photos before sharing.' : '';
   } catch (error) {
     message = error instanceof TypeError ? 'Connection lost. Check the studio server and try again.' : error.message;
   } finally {

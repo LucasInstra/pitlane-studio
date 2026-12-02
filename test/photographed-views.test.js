@@ -367,6 +367,24 @@ test('a four-view plan must be complete, distinct, final-only and match the phot
   assert.equal(edit.prompt.match(/: empty\. Render/g).length, 3);
 });
 
+test('studio views redraw four studio angles from the photos as references, without a source sheet', async () => {
+  const studio = ['generate:front34', 'generate:side', 'generate:rear34', 'generate:front'];
+  const photos = [['photo', '#ff0000'], ['reference', '#0000ff'], ['reference', '#00ff00'], ['reference', '#ffffff']];
+  const { edit } = await captureRender(photos, 'sheet', studio, { plan: 'studio' });
+  assert.deepEqual(edit.images.map((image) => image.color), ['ff0000', '0000ff', '00ff00', 'ffffff'], 'the photos go as they are, with no layout');
+  assert.ok(edit.prompt.includes('This final is a new studio shoot, not an edit of one photograph'));
+  assert.ok(edit.prompt.includes('the rule above about keeping the first image\'s framing does not apply'));
+  assert.equal(edit.prompt.match(/: empty\. Render/g).length, 4);
+  assert.ok(edit.prompt.includes('proportions shown in the photographs.'), 'generated panels follow the photographs, not photographed panels');
+  assert.ok(!edit.prompt.includes('Edit the first image in place'), 'neither in-place final wording is sent');
+
+  const rejected = async (panels, files, output = 'sheet') => failure(await render(files, output, panels, { plan: 'studio' }));
+  assert.equal(await rejected(['photo:front34', 'generate:side', 'generate:rear34', 'generate:front'], photos), '400 Studio views generate every panel.');
+  assert.equal(await rejected(studio, photos, 'preview'), '400 Studio views are a final made from the photos as references, without a source layout.');
+  assert.equal(await rejected(studio, [...photos, ['layout', 'gray']]), '400 Studio views are a final made from the photos as references, without a source layout.');
+  assert.equal(await rejected([], photos), '400 Studio views need four panels.');
+});
+
 test('the body style and make anchor the car in every prompt, and the free-text name stays quoted and plain', async () => {
   const prompt = async (fields) => (await captureRender([['photo', 'red']], 'preview', [], fields)).edit.prompt;
   const detected = await prompt({});

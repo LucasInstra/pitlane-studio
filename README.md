@@ -46,7 +46,14 @@ Restart `npm start`, load one to four photos of the same car (8 MB each) and sel
 - **Customize:** pick a group (**Paint & body**, **Wheels**, **Body kit**, **Stance**), then open a part to see its options. **Reset** puts the open group back on Original, **Undo** and **Redo** (Ctrl+Z, Ctrl+Shift+Z) step through part changes, and the **Build summary** under the image lists every change; a yellow dot marks a part that no render shows yet.
 - **Use my product:** in **Wheels** or **Body kit**, upload a photo of the real part the client picked (JPG, PNG or WebP, up to 8 MB) and choose what it replaces in **Apply to** (wheels, rear spoiler or front splitter). The render gets that photo as its last image and the `product.*` wording from IMAGE_PROMPT.md; the part's catalog options lock on Original until **Delete**. A product link cannot be loaded: save the image from the shop and upload it. With a product, a final uses at most three photos (the service takes five images per edit).
 - **Vehicle:** set the **Body style** (or leave *Detect from photos*) and, optionally, the **Make and model**. Both keep the car's shape, especially in generated views. Loading a photo detects both automatically when the make and model field is empty; **Detect from photo** re-runs it.
-- **Final:** one photo gives a final in that photo's own framing. With several, pick **Your photos** (every photo becomes a 16:9 tile) or **Four views** (with two or three photos: set each photo's camera angle, guessed at first from file names such as `traseira.jpg`; the model draws the missing angles of a 2×2 sheet). **Source views** shows the sheet before you render.
+- **Final layout:** each photo count switches to its default and says so; the studio can change it, and a notice says which angles the model draws:
+  - one photo: **This photo** (the final keeps its framing); **Four views** is offered but marked not recommended, since the model draws three angles from one photo;
+  - two photos: **Your photos** side by side, or **Four views** with two drawn angles;
+  - three photos: **Four views**, your three angles plus the missing one drawn, or **Your photos**;
+  - four photos: **Your photos** in a 2×2 sheet, or **Studio views**, a new 2×2 studio shoot (Front 3/4, Side, Rear 3/4, Front) drawn entirely by the model with your photos as references (`plan=studio`, **Final studio views** in IMAGE_PROMPT.md).
+
+  In Four views, set each photo's camera angle on its tile (guessed at first from file names such as `traseira.jpg`). The preview always uses the main photo. **Source views** shows the sheet before you render.
+- **Car model popup:** when Jev does not get the car on the first try (a close call between models, or the make without a model), a popup recommends choosing the model and lists the candidates with their odds; **Type it myself** opens the field and **Not now** keeps the candidates under it.
 
 Then render:
 
