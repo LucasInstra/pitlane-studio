@@ -1,7 +1,7 @@
 import { bodyKitIcons } from './body-kit-art.js';
 import { vehicleSide, vehicleSpoiler, vehicleTop } from './vehicle-art.js';
 import { buildViewPlan, layoutCells } from './views.js';
-import { BODY_STYLES, categories, groups, FINAL_FRAME, FOUR_VIEW_PANELS, MAX_EDIT_IMAGES, MAX_VEHICLE_NAME, VIEW_ANGLES, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './catalog.js';
+import { BODY_STYLES, categories, groups, FINAL_FRAME, PRODUCT_PARTS, FOUR_VIEW_PANELS, MAX_EDIT_IMAGES, MAX_VEHICLE_NAME, VIEW_ANGLES, MAX_PHOTO_BYTES, MAX_REFERENCE_PHOTOS, PHOTO_TYPES } from './catalog.js';
 
 const byId = (id) => document.getElementById(id);
 // Form field of a category toggle, for example "spoiler-black".
@@ -19,6 +19,17 @@ let photo;
 let references = [];
 let sourceUrl;
 const resultUrls = new Map();
+// Each render keeps the image it was made from (the main photo, or the source sheet of a final) and
+// which photos those were, so it stays viewable and comparable after the photo set changes.
+const renderSources = new Map();
+const renderPhotos = new Map();
+// Object URLs are shared between photos, renders and their sources; one is revoked only when
+// nothing on the page uses it anymore.
+function release(url) {
+  if (!url) return;
+  const used = [...photoUrls.values(), ...resultUrls.values(), ...renderSources.values(), previousPreview];
+  if (!used.includes(url)) URL.revokeObjectURL(url);
+}
 const viewButtons = document.querySelectorAll('[data-view]');
 const sampleVehicle = {
   src: '/studio-coupe.webp',
@@ -35,6 +46,7 @@ let photosOverride = false;
 const SAME_MODEL_MIN = 0.35;
 let acceptsWebp = true;
 let engineMessage = 'Checking render engine…';
+let engineKnown = false;
 let rendering = null;
 let loadingPhoto = false;
 
@@ -188,50 +200,86 @@ const icons = {
 };
 const WIDE_ICONS = new Set(['livery', 'tint', 'stance', 'camber', 'fitment']);
 
-// The build sheet works like a garage menu: pick a group, then a part tab, and that part's
-// options appear below as cards. Every radio stays in the form, so hidden tabs still submit.
+// The Customize panel works like a garage menu: pick a group, then open a part; each part is a
+// row that shows its current choice and opens into option cards. Every radio stays in the form,
+// so closed rows and hidden groups still submit.
+const GROUP_ICONS = {
+  body: '<path d="M14.5 4.5 19.5 9.5 10 19H5v-5Z"/><path d="m12.5 6.5 5 5"/>',
+  wheels: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 3.5v6.3M12 14.2v6.3M3.9 9.4l6 1.9M14.1 12.7l6 1.9M6.7 18.9l3.7-5.1M13.6 10.2l3.7-5.1M6.7 5.1l3.7 5.1M13.6 13.8l3.7 5.1"/>',
+  kit: '<path d="M3 15.5h13.5c1.8 0 3.2-.6 4.5-2"/><path d="M4.5 15.5 6 12h9l3.5-3.5H21M9 15.5v3"/>',
+  stance: '<path d="M7 3.5h10M7 20.5h10M8 6l8 2.5-8 2.5 8 2.5-8 2.5 8 2.5"/>'
+};
+const lineIcon = (body) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 const groupBar = document.createElement('div');
 groupBar.className = 'menu-groups';
 groupBar.setAttribute('role', 'group');
 groupBar.setAttribute('aria-label', 'Part groups');
-const tabBar = document.createElement('div');
-tabBar.className = 'menu-tabs';
-tabBar.setAttribute('role', 'tablist');
-tabBar.setAttribute('aria-label', 'Parts');
+const sectionHead = document.createElement('div');
+sectionHead.className = 'section-head';
+const sectionTitle = document.createElement('h3');
+const resetGroup = document.createElement('button');
+resetGroup.type = 'button';
+resetGroup.className = 'link-button';
+resetGroup.innerHTML = `${lineIcon('<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/>')}<span></span>`;
+sectionHead.append(sectionTitle, resetGroup);
 const panels = document.createElement('div');
 panels.className = 'menu-panels';
-options.append(groupBar, tabBar, panels);
+options.append(groupBar, sectionHead, panels);
 
 for (const group of groups) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.group = group.id;
+  button.innerHTML = lineIcon(GROUP_ICONS[group.id] ?? '');
   const name = document.createElement('span');
   name.textContent = group.label;
-  const count = document.createElement('b');
-  count.className = 'group-count';
-  button.append(name, count);
-  button.addEventListener('click', () => showCategory(categories.find((category) => category.group === group.id).id));
+  const count = document.createElement('i');
+  count.className = 'group-dot';
+  count.hidden = true;
+  const label = document.createElement('span');
+  label.className = 'visually-hidden group-count';
+  button.append(name, count, label);
+  button.addEventListener('click', () => showGroup(group.id));
   groupBar.append(button);
 }
 
+const partRows = new Map();
 for (const category of categories) {
-  const tab = document.createElement('button');
-  tab.type = 'button';
-  tab.id = `tab-${category.id}`;
-  tab.dataset.category = category.id;
-  tab.setAttribute('role', 'tab');
-  tab.setAttribute('aria-controls', `panel-${category.id}`);
-  tab.textContent = category.tab;
-  tab.title = category.label;
-  tab.addEventListener('click', () => showCategory(category.id));
-  tabBar.append(tab);
-
-  const panel = document.createElement('div');
+  const panel = document.createElement('details');
   panel.id = `panel-${category.id}`;
-  panel.className = `menu-panel ${category.id}`;
-  panel.setAttribute('role', 'tabpanel');
-  panel.setAttribute('aria-labelledby', tab.id);
+  panel.className = `part menu-panel ${category.id}`;
+  panel.dataset.category = category.id;
+  panel.dataset.group = category.group;
+  // One open part per group: opening another closes it (an exclusive accordion).
+  panel.setAttribute('name', `parts-${category.group}`);
+  // Only the first group shows at load, even before the menu script finishes.
+  panel.hidden = category.group !== groups[0].id;
+  const summary = document.createElement('summary');
+  summary.id = `tab-${category.id}`;
+  const icon = document.createElement('span');
+  icon.className = 'part-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  // Closed and fitted, a row becomes a selected card: large art, the choice's name and a check.
+  const text = document.createElement('span');
+  text.className = 'part-text';
+  const title = document.createElement('span');
+  title.className = 'part-name';
+  title.textContent = category.id === 'wheels' ? 'Browse wheel library' : category.label;
+  const pick = document.createElement('span');
+  pick.className = 'part-pick';
+  const badge = document.createElement('span');
+  badge.className = 'part-badge';
+  badge.textContent = 'Your product';
+  badge.hidden = true;
+  text.append(title, pick, badge);
+  const value = document.createElement('span');
+  value.className = 'part-value';
+  summary.append(icon, text, value);
+  summary.insertAdjacentHTML('beforeend', '<span class="part-check" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span><svg class="icon chevron" aria-hidden="true"><use href="#i-chevron"/></svg>');
+  partRows.set(category.id, { panel, icon, value, pick, badge });
+
+  const body = document.createElement('div');
+  body.className = 'part-body';
   const field = document.createElement('fieldset');
   const legend = document.createElement('legend');
   legend.className = 'visually-hidden';
@@ -281,54 +329,259 @@ for (const category of categories) {
     toggle.append(box, category.toggle.label);
     field.append(toggle);
   }
-  panel.append(field);
+  body.append(field);
+  panel.append(summary, body);
   panels.append(panel);
 }
 
-let activeCategory = categories[0].id;
-function showCategory(id, focus = false) {
-  activeCategory = id;
-  const { group } = categories.find((category) => category.id === id);
-  for (const button of groupBar.children) button.setAttribute('aria-pressed', String(button.dataset.group === group));
-  for (const tab of tabBar.children) {
-    const category = categories.find((candidate) => candidate.id === tab.dataset.category);
-    const selected = category.id === id;
-    tab.hidden = category.group !== group;
-    tab.setAttribute('aria-selected', String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    if (selected && focus) tab.focus();
+// "Use my product": a photo of a real part the client picked (a wheel, spoiler or splitter) goes to
+// the render as the last image and takes that part's place; its catalog options lock on Original.
+// Loading a product from a web link is not supported: the studio saves the image and uploads it.
+let product = null;
+const productGroups = new Set(PRODUCT_PARTS.map(({ category }) => categories.find(({ id }) => id === category)?.group));
+const productCategory = () => categories.find(({ id }) => id === PRODUCT_PARTS.find((part) => part.id === product?.part)?.category);
+const productKey = () => (product ? `${product.part}:${product.file.name}:${product.file.size}:${product.file.lastModified}` : '');
+const productBox = document.createElement('section');
+productBox.className = 'product';
+productBox.setAttribute('aria-label', 'Use my product');
+productBox.innerHTML = `
+  <button type="button" class="product-open"><svg class="icon"><use href="#i-swap"/></svg>Use my product</button>
+  <div class="product-panel" hidden>
+    <div class="product-head">
+      <h4>Add product reference</h4>
+      <button type="button" class="icon-button plain product-close" aria-label="Close product reference" title="Close"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <input type="file" id="product-file" class="visually-hidden" accept="image/jpeg,image/png,image/webp">
+    <label for="product-file" class="product-drop" id="product-drop">
+      <svg class="icon"><use href="#i-image"/></svg>
+      <span><b>Upload product image</b><small>Drop JPG, PNG or WEBP · up to 8 MB</small></span>
+    </label>
+    <div class="product-card" id="product-card" hidden>
+      <img alt="" id="product-thumb">
+      <div class="product-info">
+        <p class="product-name" id="product-name"></p>
+        <span class="part-badge">Your product</span>
+        <small id="product-detail">Uploaded image</small>
+      </div>
+      <span class="part-check" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span>
+      <div class="product-actions">
+        <label for="product-file" class="button secondary"><svg class="icon"><use href="#i-swap"/></svg>Replace</label>
+        <button type="button" class="button secondary square" id="product-delete" aria-label="Delete product image" title="Delete"><svg class="icon"><use href="#i-trash"/></svg></button>
+      </div>
+    </div>
+    <label class="product-apply">Apply to <select id="product-part"></select></label>
+    <p class="help" id="product-help">Use a clean photo of the part alone. Product links are not supported: save the image from the shop and upload it here.</p>
+  </div>`;
+panels.prepend(productBox);
+const productPart = productBox.querySelector('#product-part');
+for (const { id, label } of PRODUCT_PARTS) productPart.add(new Option(label, id));
+const productPanel = productBox.querySelector('.product-panel');
+const productOpen = productBox.querySelector('.product-open');
+function showProductPanel(open) {
+  productPanel.hidden = !open;
+  productOpen.hidden = open;
+}
+productOpen.addEventListener('click', () => {
+  // Apply to starts on the part of the group on screen.
+  if (!product) productPart.value = PRODUCT_PARTS.find(({ category }) => categories.find(({ id }) => id === category)?.group === activeGroup)?.id ?? productPart.value;
+  showProductPanel(true);
+});
+productBox.querySelector('.product-close').addEventListener('click', () => showProductPanel(Boolean(product)));
+
+// The product's part goes back to Original: one choice per part, and the product wins.
+function lockProductPart() {
+  const category = productCategory();
+  const original = category && options.querySelector(`input[name="${category.id}"][value="original"]`);
+  if (original) original.checked = true;
+}
+const productHelp = () => `Renders use your product in place of the ${productCategory().label.toLowerCase()} options.`;
+function updateProduct() {
+  const loaded = Boolean(product);
+  productBox.querySelector('#product-card').hidden = !loaded;
+  productBox.querySelector('#product-drop').hidden = loaded;
+  productBox.classList.toggle('loaded', loaded);
+  if (loaded) {
+    productBox.querySelector('#product-thumb').src = product.url;
+    productBox.querySelector('#product-name').textContent = product.file.name.replace(/\.[a-z0-9]+$/i, '');
+    productBox.querySelector('#product-detail').textContent = `Uploaded image · ${product.size}`;
   }
-  for (const panel of panels.children) panel.hidden = panel.id !== `panel-${id}`;
+}
+async function useProductFile(file) {
+  const help = productBox.querySelector('#product-help');
+  help.classList.remove('error');
+  try {
+    const size = await photoDimensions(file);
+    if (product) URL.revokeObjectURL(product.url);
+    product = { file, url: URL.createObjectURL(file), part: productPart.value, size };
+    lockProductPart();
+    updateProduct();
+    showProductPanel(true);
+    // The part's row sums up as the product card.
+    const row = partRows.get(productCategory()?.id);
+    if (row) row.panel.open = false;
+    help.textContent = productHelp();
+  } catch (error) {
+    help.classList.add('error');
+    help.textContent = error.name === 'InvalidStateError' ? 'This image could not be opened.' : error.message;
+  }
+  options.dispatchEvent(new Event('change'));
+}
+function removeProduct() {
+  if (product) URL.revokeObjectURL(product.url);
+  product = null;
+  updateProduct();
+  const help = productBox.querySelector('#product-help');
+  help.classList.remove('error');
+  help.textContent = 'Use a clean photo of the part alone. Product links are not supported: save the image from the shop and upload it here.';
+}
+const productFile = productBox.querySelector('#product-file');
+productFile.addEventListener('change', () => {
+  const [file] = productFile.files;
+  productFile.value = '';
+  if (file) void useProductFile(file);
+});
+productBox.querySelector('#product-delete').addEventListener('click', () => {
+  removeProduct();
+  showProductPanel(false);
+  options.dispatchEvent(new Event('change'));
+});
+productPart.addEventListener('change', (event) => {
+  event.stopPropagation();
+  if (!product) return;
+  product.part = productPart.value;
+  lockProductPart();
+  const row = partRows.get(productCategory()?.id);
+  if (row) row.panel.open = false;
+  productBox.querySelector('#product-help').textContent = productHelp();
+  options.dispatchEvent(new Event('change'));
+});
+// Drag and drop onto the drop zone or the product card.
+for (const zone of [productBox.querySelector('#product-drop'), productBox.querySelector('#product-card')]) {
+  zone.addEventListener('dragover', (event) => {
+    if (rendering) return;
+    event.preventDefault();
+    zone.classList.add('dragging');
+  });
+  zone.addEventListener('dragleave', () => zone.classList.remove('dragging'));
+  zone.addEventListener('drop', (event) => {
+    event.preventDefault();
+    zone.classList.remove('dragging');
+    const file = event.dataTransfer?.files?.[0];
+    if (file && !rendering) void useProductFile(file);
+  });
 }
 
-// Arrow keys step through every part in catalog order, crossing into the next group like a game menu.
-tabBar.addEventListener('keydown', (event) => {
-  const index = categories.findIndex(({ id }) => id === activeCategory);
-  const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: categories.length - 1 }[event.key];
-  if (next === undefined) return;
-  event.preventDefault();
-  showCategory(categories[(next + categories.length) % categories.length].id, true);
+let activeGroup = categories[0].group;
+function showGroup(id) {
+  activeGroup = id;
+  const group = groups.find((candidate) => candidate.id === id);
+  for (const button of groupBar.children) button.setAttribute('aria-pressed', String(button.dataset.group === id));
+  for (const panel of panels.children) {
+    panel.hidden = panel === productBox ? !productGroups.has(id) : panel.dataset.group !== id;
+  }
+  sectionTitle.textContent = group.label;
+  resetGroup.querySelector('span').textContent = `Reset ${group.label.toLowerCase()}`;
+  // A group opens on its first part when none of its rows is open yet.
+  const rows = [...panels.children].filter((panel) => panel.dataset.group === id);
+  if (!rows.some((panel) => panel.open)) rows[0].open = true;
+  updateResetButton();
+}
+
+// Opening a part from elsewhere (a summary chip) switches the group and brings the row into view.
+function showCategory(id, focus = false) {
+  const { group } = categories.find((category) => category.id === id);
+  showGroup(group);
+  const { panel } = partRows.get(id);
+  panel.open = true;
+  if (focus) {
+    panel.querySelector('summary').focus();
+    panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+
+function updateResetButton() {
+  resetGroup.disabled = !fittedParts().some(({ category }) => category.group === activeGroup);
+}
+
+// Reset puts every part of the open group back on Original, as one undoable step; the client's
+// product goes too when it replaces a part of this group.
+resetGroup.addEventListener('click', () => {
+  for (const category of categories.filter(({ group }) => group === activeGroup)) {
+    const original = options.querySelector(`input[name="${category.id}"][value="original"]`);
+    if (original) original.checked = true;
+    if (category.toggle) options.querySelector(`input[name="${toggleName(category)}"]`).checked = false;
+  }
+  if (product && productCategory()?.group === activeGroup) removeProduct();
+  options.dispatchEvent(new Event('change'));
 });
 
-// A toggle reads as part of its category ("Roof · Gloss black"), never as a separate part.
+// Picking an option sums the row up and opens the next part of the group, like a guided build.
+panels.addEventListener('change', (event) => {
+  if (!event.isTrusted || event.target.type !== 'radio') return;
+  const panel = event.target.closest('details.part');
+  if (!panel) return;
+  panel.open = false;
+  const rows = [...panels.querySelectorAll(`details.part[data-group="${panel.dataset.group}"]`)];
+  const next = rows[rows.indexOf(panel) + 1];
+  if (next) {
+    next.open = true;
+    requestAnimationFrame(() => next.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }
+});
+
+// A toggle reads as part of its category ("Roof · Gloss black"), never as a separate part. The
+// client's product counts as that part's choice.
 function fittedParts() {
   return categories.map((category) => {
     const value = build.elements[category.id].value;
     const option = category.options.find(({ id }) => id === value);
     const toggled = category.toggle && build.elements[toggleName(category)]?.checked;
+    if (product && productCategory() === category) {
+      return { category, option: { id: 'product', label: toggled ? `Your product · ${category.toggle.label}` : 'Your product' } };
+    }
     if (!toggled) return { category, option };
     return { category, option: { ...option, id: `${option.id}+${category.toggle.id}`, label: `${option.label} · ${category.toggle.label}` } };
   }).filter(({ option }) => option && option.id !== 'original');
 }
 
-// Tabs and groups carry a fitted marker, and the summary lists every change across all tabs.
+// The parts the last finished render was made with, per category, so the summary can mark the
+// chips a render has not shown yet.
+let renderedParts = null;
+const partKey = (category) => `${build.elements[category.id].value}${category.toggle && build.elements[toggleName(category)]?.checked ? '+' : ''}`
+  + (product && productCategory() === category ? `#${productKey()}` : '');
+const currentParts = () => Object.fromEntries(categories.map((category) => [category.id, partKey(category)]));
+
+// A part row shows its current choice: the option's own art and its name. Closed, a fitted row
+// reads as a selected card.
+function updatePartRow(category, option) {
+  const { panel, icon, value, pick, badge } = partRows.get(category.id);
+  const mine = Boolean(product) && productCategory() === category;
+  const checked = options.querySelector(`input[name="${category.id}"]:checked`);
+  const art = checked?.closest('.choice')?.querySelector('.card-art');
+  if (mine) icon.innerHTML = `<img src="${product.url}" alt="">`;
+  else icon.innerHTML = art ? art.innerHTML : '';
+  icon.querySelector('.swatch')?.classList.toggle('rim', category.id === 'rim');
+  const designs = category.options.length - 1;
+  value.textContent = option?.label ?? (category.id === 'wheels' ? `${designs} designs` : 'Original');
+  pick.textContent = mine ? product.file.name.replace(/\.[a-z0-9]+$/i, '') : option?.label ?? '';
+  badge.hidden = !mine;
+  panel.classList.toggle('fitted', Boolean(option));
+  panel.classList.toggle('mine', mine);
+  // The catalog options of a part the client's product replaces stay visible but locked.
+  for (const choice of panel.querySelectorAll('.choice')) choice.classList.toggle('locked', mine);
+}
+
+// Groups carry a fitted dot, rows their choice, and the summary lists every change across groups.
 function updateMenu() {
   const fitted = fittedParts();
-  for (const tab of tabBar.children) tab.classList.toggle('fitted', fitted.some(({ category }) => category.id === tab.dataset.category));
+  for (const category of categories) updatePartRow(category, fitted.find((part) => part.category === category)?.option);
   for (const button of groupBar.children) {
     const count = fitted.filter(({ category }) => category.group === button.dataset.group).length;
-    button.querySelector('.group-count').textContent = count ? String(count) : '';
+    button.querySelector('.group-dot').hidden = !count;
+    button.querySelector('.group-count').textContent = count ? `, ${count} fitted` : '';
   }
+  updateResetButton();
+  const current = currentParts();
   byId('build-summary').replaceChildren(...fitted.map(({ category, option }) => {
     const item = document.createElement('li');
     const jump = document.createElement('button');
@@ -336,54 +589,119 @@ function updateMenu() {
     const part = document.createElement('span');
     part.textContent = category.label;
     jump.append(part, option.label);
+    const unrendered = Boolean(photo) && renderedParts?.[category.id] !== current[category.id];
+    jump.classList.toggle('unrendered', unrendered);
+    jump.title = unrendered ? 'Not in a render yet' : 'In the last render';
     jump.addEventListener('click', () => showCategory(category.id, true));
     item.append(jump);
     return item;
   }));
   byId('summary-empty').hidden = fitted.length > 0;
+  byId('summary-hint').hidden = fitted.length > 0;
   byId('copy-build').hidden = !fitted.length;
+  updateSummaryOverflow();
 }
 
+// The chips sit on one line; View all wraps them when they do not fit.
+const summaryList = byId('build-summary');
+const summaryAll = byId('summary-all');
+function updateSummaryOverflow() {
+  const expanded = summaryList.classList.contains('expanded');
+  summaryAll.hidden = !expanded && summaryList.scrollWidth <= summaryList.clientWidth + 1;
+  summaryAll.querySelector('span').textContent = expanded ? 'Show less' : 'View all';
+  summaryAll.setAttribute('aria-expanded', String(expanded));
+}
+summaryAll.addEventListener('click', () => {
+  summaryList.classList.toggle('expanded');
+  updateSummaryOverflow();
+});
+new ResizeObserver(updateSummaryOverflow).observe(summaryList);
+
 byId('copy-build').addEventListener('click', async (event) => {
-  const button = event.currentTarget;
+  const label = event.currentTarget.querySelector('span');
   const lines = fittedParts().map(({ category, option }) => `${category.label}: ${option.label}`);
   try {
     await navigator.clipboard.writeText(['Pitlane Studio build', ...lines].join('\n'));
-    button.textContent = 'Copied';
+    label.textContent = 'Copied';
   } catch {
-    button.textContent = 'Copy failed';
+    label.textContent = 'Copy failed';
   }
-  setTimeout(() => { button.textContent = 'Copy list'; }, 1600);
+  setTimeout(() => { label.textContent = 'Copy'; }, 1600);
 });
-showCategory(activeCategory);
+showGroup(activeGroup);
+
+// The top bar names the car, and the vehicle card repeats it with the body style drawing.
+function updateVehicleSummary() {
+  const name = vehicleName.value.trim();
+  const style = BODY_STYLES.find(({ id }) => id === bodyStyle.value);
+  byId('build-name').textContent = name || (photo ? 'Client car' : 'New build');
+  byId('vehicle-title').textContent = name || (photo ? 'Make and model not set' : 'No car loaded');
+  byId('vehicle-body').hidden = !style;
+  byId('vehicle-body').textContent = style?.label ?? '';
+  byId('vehicle-art').innerHTML = vehicleSide(bodyStyle.value || 'coupe');
+}
+
+// One line above the render buttons says whether the screen shows the current build.
+function updateRenderState(changes) {
+  const state = byId('render-state');
+  const text = byId('render-state-text');
+  const signature = buildSignature();
+  let mode = '';
+  if (rendering) {
+    mode = 'busy';
+    text.textContent = rendering === 'sheet' ? 'Generating final…' : 'Rendering preview…';
+  } else if (!photo) text.textContent = 'Load a photo to start';
+  else if (!changes) text.textContent = 'Stock build · pick a part to render';
+  else if (renderBuilds.get('sheet') === signature) { mode = 'current'; text.textContent = 'Final matches this build'; }
+  else if (renderBuilds.get('preview') === signature) { mode = 'current'; text.textContent = 'Preview matches this build'; }
+  else { mode = 'pending'; text.textContent = 'Changes not rendered'; }
+  state.className = `render-state ${mode}`;
+}
+
+function updateEngineStatus() {
+  const status = byId('engine-status');
+  status.classList.toggle('offline', engineKnown && !renderingEnabled);
+  status.querySelector('span').textContent = !engineKnown ? 'Checking engine…' : renderingEnabled ? 'Render engine ready' : 'Renders off';
+  status.title = engineKnown && !renderingEnabled ? engineMessage : '';
+}
 
 function updateControls(message) {
   const changes = fittedParts().length;
   byId('mod-count').textContent = `${changes} ${changes === 1 ? 'mod' : 'mods'}`;
   updateMenu();
+  updateVehicleSummary();
+  updateRenderState(changes);
+  updateEngineStatus();
+  updateHistoryButtons();
   const busy = Boolean(rendering) || loadingPhoto;
-  // Lock the parts during a render but keep the tabs browsable.
-  for (const input of options.querySelectorAll('input')) input.disabled = Boolean(rendering);
+  byId('rail').classList.toggle('busy', busy);
+  // Lock the parts during a render but keep the rows browsable.
+  const locked = product ? productCategory()?.id : null;
+  for (const input of options.querySelectorAll('input')) input.disabled = Boolean(rendering) || (input.type === 'radio' && input.name === locked);
+  productPart.disabled = byId('product-delete').disabled = Boolean(rendering);
+  productBox.classList.toggle('busy', Boolean(rendering));
+  resetGroup.disabled ||= Boolean(rendering);
   photoInput.disabled = byId('more-photos').disabled = busy;
   byId('final-views').disabled = busy;
+  for (const control of angleOptions.querySelectorAll('input, select, button')) control.disabled = busy;
   byId('body-style').disabled = byId('vehicle-name').disabled = Boolean(rendering);
   byId('detect-vehicle').disabled = busy || detectingVehicle || !photo;
   byId('keep-photos').hidden = !photosMismatch;
   renderButton.disabled = busy || !renderingEnabled || !photo || !changes || photosMismatch;
   const plan = viewPlan();
   sheetButton.disabled = renderButton.disabled || Boolean(plan?.error);
-  byId('render-label').textContent = rendering === 'preview' ? 'Rendering preview…' : 'Render preview';
-  byId('sheet-label').textContent = rendering === 'sheet' ? 'Rendering final…' : 'Render final';
+  byId('render-label').textContent = rendering === 'preview' ? 'Rendering…' : 'Quick preview';
+  byId('sheet-label').textContent = rendering === 'sheet' ? 'Generating…' : 'Generate final';
   const views = 1 + selectedAngles().length;
   const generated = plan?.panels?.filter(({ kind }) => kind === 'generate').length ?? 0;
-  byId('layout-help').textContent = !photo ? 'Finals are 16:9 landscape PNGs.'
+  byId('layout-help').textContent = !photo ? ''
     : plan?.error ? `Final: ${plan.error}`
     : generated ? `Final: 2×2 sheet, ${views} of your photos and ${generated} drawn ${generated === 1 ? 'view' : 'views'}.`
       : views === 1 ? 'Final: 16:9 from this photo. Add photos for more angles.'
         : `Final: your ${views} photos in one 16:9 sheet.`;
   if (!message) {
     if (!renderingEnabled) message = engineMessage;
-    else if (!photo) message = 'Load a client car photo to start.';
+    else if (!photo) message = 'Load a client car photo to start. Finals are 16:9 landscape PNGs.';
     else if (photosMismatch) message = 'These photos look like different car models. Fix the set or use "They are the same car".';
     else if (!changes) message = 'Select at least one change to render.';
     else {
@@ -391,8 +709,8 @@ function updateControls(message) {
       const rear = fittedParts().filter(({ category }) => category.rearOnly).map(({ category }) => category.label.toLowerCase());
       const rearPanel = plan?.panels?.some(({ angle }) => angle.id.startsWith('rear'));
       message = rear.length && !rearPanel
-        ? `Ready to render. ${rear.join(' and ')} only show if a photo shows the rear of the car.`.replace(/\. ./, (c) => c.toUpperCase())
-        : 'Ready to render.';
+        ? `${rear.join(' and ')} only show if a photo shows the rear of the car.`.replace(/^./, (c) => c.toUpperCase())
+        : '';
     }
   }
   byId('render-help').textContent = message;
@@ -404,22 +722,26 @@ let compareTarget = 'preview';
 const compareSource = () => [compareTarget, 'preview', 'sheet'].find((view) => resultUrls.has(view)) ?? null;
 const viewExists = (view) => view === 'original' || (view === 'compare' ? Boolean(compareSource()) : resultUrls.has(view));
 
-// Renders stay when the build changes; each remembers the build it was made with, so the
-// design bay can say when one shows an earlier build.
+// Renders stay when the build or the photos change; each remembers the build and the photos it was
+// made with, so the design bay can say when one shows an earlier build or other photos.
 const renderBuilds = new Map();
 // Read the checked parts directly: during a render they are disabled, and a disabled input is left
 // out of FormData, which would make a fresh render look outdated.
 const buildSignature = () => [...options.querySelectorAll('input:checked')].map(({ name, value }) => `${name}=${value}`).join('&')
-  + `|${bodyStyle.value}|${vehicleName.value.trim()}`;
-const outdated = (view) => renderBuilds.has(view) && renderBuilds.get(view) !== buildSignature();
+  + `|${bodyStyle.value}|${vehicleName.value.trim()}|${productKey()}`;
+// The photos a render depends on: the main photo for a preview, the whole set and layout for a final.
+const photoKey = (view) => (view === 'sheet' ? `${[photo, ...references].map((file) => photoUrls.get(file)).join(',')}|${planMode()}` : sourceUrl);
+const otherPhotos = (view) => renderPhotos.has(view) && renderPhotos.get(view) !== photoKey(view);
+const outdated = (view) => renderBuilds.has(view) && (renderBuilds.get(view) !== buildSignature() || otherPhotos(view));
+const renderLabel = (view, name) => (otherPhotos(view) ? `${name} · other photos` : outdated(view) ? `${name} · earlier build` : name);
 // Before any photo the sample image stays; afterwards the current view is redrawn with fresh labels.
 const refreshView = () => { if (sourceUrl) showView(currentView); };
 
 function showView(view) {
   currentView = view;
   if (view === 'preview' || view === 'sheet') compareTarget = view;
-  // Compare lays the original over the chosen render, split by a draggable handle. A final made
-  // from several photos is compared with its source sheet, which has the same layout.
+  // Compare lays the image a render was made from over the render, split by a draggable handle: the
+  // main photo for a preview, the source sheet for a final made from several photos.
   const target = view === 'compare' ? compareSource() : null;
   const comparing = Boolean(target);
   const result = resultUrls.get(target ?? view);
@@ -427,16 +749,18 @@ function showView(view) {
   byId('before').hidden = !comparing;
   byId('compare').hidden = !comparing;
   byId('view-stamp').hidden = comparing;
-  if (comparing) byId('before').src = target === 'sheet' && resultUrls.has('sources') ? resultUrls.get('sources') : sourceUrl;
+  if (comparing) byId('before').src = renderSources.get(target) ?? sourceUrl;
   else byId('before').removeAttribute('src');
-  const earlier = (name) => (outdated(target ?? view) ? `${name} · earlier build` : name);
-  if (comparing) byId('compare').querySelector('.after-tag').textContent = earlier(target === 'sheet' ? 'Final' : 'Preview');
+  if (comparing) byId('compare').querySelector('.after-tag').textContent = renderLabel(target, target === 'sheet' ? 'Final' : 'AI preview');
   // Read by the dev page's Copy log, so a log never pairs a render with a build it was not made with.
   byId('result-tools').dataset.outdated = ['preview', 'sheet'].filter(outdated).join(' ');
   // Download only what is on screen: a render, never the unedited photo or source sheet.
   const downloadable = Boolean(result) && view !== 'sources';
-  byId('download').hidden = !downloadable;
+  byId('download').setAttribute('aria-disabled', String(!downloadable));
   if (!downloadable) byId('download').removeAttribute('href');
+  showingPrevious = false;
+  byId('previous-preview').setAttribute('aria-pressed', 'false');
+  byId('previous-preview').hidden = !previousPreview || view !== 'preview';
   if (comparing) {
     vehicle.alt = target === 'sheet' ? 'Final studio render of the customized client car, compared with the original photos'
       : 'Studio preview of the customized client car, compared with the original photo';
@@ -448,34 +772,100 @@ function showView(view) {
   } else if (result) {
     const sheet = view === 'sheet';
     vehicle.alt = sheet ? 'Final studio render of the customized client car' : 'Studio preview of the customized client car';
-    byId('view-stamp').textContent = earlier(sheet ? 'Studio final' : 'AI concept');
+    byId('view-stamp').textContent = renderLabel(view, sheet ? 'Final' : 'AI preview');
     byId('download').href = result;
     byId('download').download = sheet ? 'pitlane-studio-sheet.png' : 'pitlane-concept.png';
   } else {
     vehicle.alt = 'Original client car photo';
-    byId('view-stamp').textContent = 'Source photo';
+    byId('view-stamp').textContent = 'Original';
   }
+  // Original, AI preview and Final always show, disabled until they exist; Source views only
+  // appears with a photo sheet.
   for (const button of viewButtons) {
     const target = button.dataset.view;
-    button.hidden = !viewExists(target);
+    if (target === 'sources') button.hidden = !viewExists(target);
+    else button.disabled = !sourceUrl || !viewExists(target);
     button.setAttribute('aria-pressed', String(target === view));
   }
 }
 
+// Compare: drag anywhere on the image (mouse, pen or touch) to move the divider; the range input
+// underneath keeps it reachable with the keyboard.
 const split = byId('split');
-split.addEventListener('input', () => byId('viewport').style.setProperty('--split', `${split.value}%`));
+const setSplit = (percent) => {
+  const value = Math.min(100, Math.max(0, percent));
+  split.value = String(value);
+  byId('viewport').style.setProperty('--split', `${value}%`);
+};
+split.addEventListener('input', () => setSplit(Number(split.value)));
+const compareBox = byId('compare');
+let dragging = null;
+const dragTo = (event) => {
+  const box = compareBox.getBoundingClientRect();
+  setSplit(((event.clientX - box.left) / box.width) * 100);
+};
+compareBox.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  dragging = event.pointerId;
+  compareBox.setPointerCapture(event.pointerId);
+  compareBox.classList.add('dragging');
+  split.focus({ preventScroll: true });
+  dragTo(event);
+});
+compareBox.addEventListener('pointermove', (event) => {
+  if (event.pointerId === dragging) dragTo(event);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  compareBox.addEventListener(type, (event) => {
+    if (event.pointerId !== dragging) return;
+    dragging = null;
+    compareBox.classList.remove('dragging');
+  });
+}
+
+// The preview a new preview replaced stays one click away, until a new photo set is loaded.
+let previousPreview = null;
+let showingPrevious = false;
+byId('previous-preview').addEventListener('click', (event) => {
+  if (!previousPreview || currentView !== 'preview') return;
+  showingPrevious = !showingPrevious;
+  event.currentTarget.setAttribute('aria-pressed', String(showingPrevious));
+  vehicle.src = showingPrevious ? previousPreview : resultUrls.get('preview');
+  byId('view-stamp').textContent = showingPrevious ? 'Previous preview' : renderLabel('preview', 'AI preview');
+});
+function dropPreviousPreview() {
+  const url = previousPreview;
+  previousPreview = null;
+  release(url);
+}
 
 function clearRenders(views = resultUrls.keys()) {
-  for (const view of views) {
+  for (const view of [...views]) {
     const url = resultUrls.get(view);
-    if (url) URL.revokeObjectURL(url);
+    const source = renderSources.get(view);
     resultUrls.delete(view);
     renderBuilds.delete(view);
+    renderSources.delete(view);
+    renderPhotos.delete(view);
+    release(url);
+    release(source);
+    if (view === 'preview') dropPreviousPreview();
   }
-  byId('result-tools').hidden = !resultUrls.size;
+  if (!resultUrls.has('preview') && !resultUrls.has('sheet')) renderedParts = null;
   byId('download').removeAttribute('href');
   // Stay on the current view when it survived (for example Source views after a part change).
   if (sourceUrl) showView(viewExists(currentView) ? currentView : resultUrls.has('preview') ? 'preview' : 'original');
+  else {
+    currentView = 'original';
+    byId('download').setAttribute('aria-disabled', 'true');
+    byId('previous-preview').hidden = true;
+    for (const button of viewButtons) {
+      if (button.dataset.view === 'sources') button.hidden = true;
+      else button.disabled = button.dataset.view !== 'original';
+      button.setAttribute('aria-pressed', String(button.dataset.view === 'original'));
+    }
+  }
 }
 
 async function photoDimensions(file) {
@@ -527,16 +917,14 @@ function selectPhotos() {
     vehicle.alt = sampleVehicle.alt;
     byId('view-stamp').textContent = 'Sample concept';
   }
-  byId('photo-name').textContent = photos.length > 1 ? `${photos.length} client photos` : photo?.name ?? 'Client car photos';
-  byId('photo-detail').textContent = photo
-    ? `${photos.length > 1 ? `Preview photo: ${photo.name} · ` : ''}${photoSizes.get(photo)}`
-    : 'JPG, PNG or WebP · up to 8 MB each · up to 4 photos of the same car. Whole car in frame, wheels visible.';
-  // Loading is the first step; once photos are in, rendering is the main action, so replacing them steps back.
-  const loadLabel = byId('load-label');
-  loadLabel.textContent = photos.length ? 'Replace photos' : 'Load photos';
-  loadLabel.classList.toggle('load', !photos.length);
-  loadLabel.classList.toggle('secondary', photos.length > 0);
-  byId('more-photos').hidden = byId('add-photos').hidden = !photos.length || photos.length >= 1 + MAX_REFERENCE_PHOTOS;
+  const limit = 1 + MAX_REFERENCE_PHOTOS;
+  byId('photo-count').textContent = `${photos.length} / ${limit}`;
+  byId('photo-detail').textContent = photos.length > 1 ? 'Choose a photo as your main view'
+    : photo ? `${photo.name} · ${photoSizes.get(photo)}`
+      : 'JPG, PNG or WebP · up to 8 MB each · up to 4 photos of the same car. Whole car in frame, wheels visible.';
+  // Loading is the first step; once photos are in, replacing the set is a quiet link.
+  byId('load-label').hidden = !photos.length;
+  byId('add-photos').hidden = !photos.length || photos.length >= limit;
 }
 
 // Every photo is part of the final. With more than one, the studio picks the preview photo,
@@ -553,50 +941,64 @@ function updateVehicleTools() {
   if (!photo) byId('vehicle-suggestions').hidden = true;
 }
 
-// One row per photo: thumbnail, name, preview choice, camera angle (Four views) and remove.
+// One tile per photo: picking a tile makes it the main (preview) photo; each tile also carries
+// its camera angle (Four views) and a remove button. An add tile closes the grid.
 function updateReferenceList() {
   updateVehicleTools();
   byId('final-views').hidden = photos.length < 2;
-  angleOptions.replaceChildren();
-  if (photos.length < 2) return;
-  photos.forEach((file, index) => {
-    const row = document.createElement('div');
-    row.className = 'view-row';
-    const image = document.createElement('img');
-    image.alt = '';
-    image.src = photoUrls.get(file);
-    const name = document.createElement('p');
-    name.textContent = file.name;
-    const main = document.createElement('label');
-    main.className = 'view-use';
+  const tiles = photos.map((file, index) => {
+    const tile = document.createElement('div');
+    tile.className = `photo-tile${index === mainIndex ? ' main' : ''}`;
+    tile.title = `${file.name} · ${photoSizes.get(file)}`;
+    const pick = document.createElement('label');
+    pick.className = 'tile-pick';
     const radio = document.createElement('input');
     radio.type = 'radio';
     radio.name = 'main-photo';
-    radio.setAttribute('aria-label', `Use ${file.name} for the preview`);
+    radio.setAttribute('aria-label', `Use ${file.name} as the main view`);
     radio.checked = index === mainIndex;
     radio.addEventListener('change', () => {
       mainIndex = index;
-      photosChanged();
+      photosChanged({ mainChanged: true });
     });
-    main.append(radio, 'Preview');
+    const image = document.createElement('img');
+    image.alt = '';
+    image.src = photoUrls.get(file);
+    const dot = document.createElement('i');
+    dot.className = 'tile-radio';
+    pick.append(radio, image, dot);
+    tile.append(pick);
+    if (index === mainIndex) {
+      const badge = document.createElement('span');
+      badge.className = 'tile-badge';
+      badge.textContent = 'Main';
+      tile.append(badge);
+    }
     const select = document.createElement('select');
-    select.className = 'view-angle';
+    select.className = 'tile-angle';
     select.setAttribute('aria-label', `Camera angle of ${file.name}`);
     for (const angle of VIEW_ANGLES) select.add(new Option(angle.label, angle.id));
     select.dataset.file = String(index);
     select.addEventListener('change', () => {
       angleChoice.set(file, select.value);
-      previewLayout();
+      previewLayout({ show: true });
     });
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.className = 'view-remove';
-    remove.textContent = '×';
+    remove.className = 'tile-remove';
+    remove.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>';
     remove.setAttribute('aria-label', `Remove ${file.name}`);
+    remove.title = 'Remove photo';
     remove.addEventListener('click', () => removePhoto(index));
-    row.append(image, name, main, select, remove);
-    angleOptions.append(row);
+    tile.append(select, remove);
+    return tile;
   });
+  // The empty grid shows one large Load photos tile; a filled grid ends with Add photo.
+  const [add, spare] = photos.length ? [byId('add-photos'), byId('first-photo')] : [byId('first-photo'), byId('add-photos')];
+  angleOptions.replaceChildren(...tiles, add);
+  byId('rail').querySelector('.photo-links').before(spare);
+  spare.hidden = true;
+  byId('first-photo').hidden = photos.length > 0;
 }
 
 // Four views: each photo keeps the angle the studio assigns (guessed from its file name at
@@ -622,10 +1024,10 @@ function layoutSpec() {
 
 function renderPanelPlan() {
   const available = fourViewsAvailable();
-  const fourInput = document.querySelector('.plan-options input[value=four]');
+  const fourInput = document.querySelector('.final-views input[value=four]');
   fourInput.disabled = !available;
   fourInput.closest('label').hidden = !available;
-  if (!available && fourInput.checked) document.querySelector('.plan-options input[value=photos]').checked = true;
+  if (!available && fourInput.checked) document.querySelector('.final-views input[value=photos]').checked = true;
   const four = planMode() === 'four' && available;
   const plan = viewPlan();
   angleOptions.classList.toggle('four', four);
@@ -676,23 +1078,30 @@ async function createSourceLayout(files) {
   return new File([jpeg], 'source-layout.jpg', { type: 'image/jpeg' });
 }
 
-// Any change to the photo set invalidates every render and redraws the list and sheet.
-function photosChanged() {
+// A change to the photo set redraws the tiles and the sheet. Renders stay viewable (labeled as made
+// from other photos) unless a whole new set replaced the car.
+// A new main photo shows that photo (Original): a render on screen would belong to the previous one,
+// and stays one click away in its tab.
+function photosChanged({ reset = false, showSheet = false, mainChanged = false } = {}) {
   selectPhotos();
   updateReferenceList();
-  clearRenders();
-  previewLayout();
+  if (reset) clearRenders();
+  else if (mainChanged && sourceUrl) showView('original');
+  else refreshView();
+  previewLayout({ show: showSheet });
 }
 
 function removePhoto(index) {
   const [file] = photos.splice(index, 1);
-  URL.revokeObjectURL(photoUrls.get(file));
+  const url = photoUrls.get(file);
   photoUrls.delete(file);
+  release(url);
   photoSizes.delete(file);
   angleChoice.delete(file);
+  const mainChanged = index === mainIndex;
   if (mainIndex >= photos.length || index < mainIndex) mainIndex = Math.max(0, mainIndex - 1);
   photosOverride = false;
-  photosChanged();
+  photosChanged({ mainChanged });
   if (photos.length > 1 && vehicleRecognition) void detectVehicle({ checkPhotos: true });
   else {
     photosMismatch = false;
@@ -722,9 +1131,9 @@ async function loadPhotos(event) {
     }
     const sizes = [];
     for (const file of files) sizes.push(await photoDimensions(file));
+    const replacedUrls = adding ? [] : [...photoUrls.values()];
     if (adding) photos = [...photos, ...files];
     else {
-      for (const url of photoUrls.values()) URL.revokeObjectURL(url);
       photoUrls.clear();
       photoSizes.clear();
       angleChoice.clear();
@@ -744,7 +1153,9 @@ async function loadPhotos(event) {
       photoUrls.set(file, URL.createObjectURL(file));
       photoSizes.set(file, sizes[index]);
     });
-    photosChanged();
+    // A new set is a new car: its renders go, then the old photos are released.
+    photosChanged({ reset: replaced, showSheet: true });
+    replacedUrls.forEach(release);
     loaded = true;
   } catch (error) {
     byId('photo-error').textContent = error.name === 'InvalidStateError' ? 'This photo could not be opened.' : error.message;
@@ -772,12 +1183,13 @@ byId('more-photos').addEventListener('change', loadPhotos);
 // tracks renders: a sheet that finishes after a render began is kept but not shown.
 let layoutRequest = 0;
 let renderStarts = 0;
-async function previewLayout() {
+// The new sheet takes the screen only when asked (photos added, final layout changed) and no render
+// exists yet; switching the main photo keeps the view the studio is on.
+async function previewLayout({ show = false } = {}) {
   const request = ++layoutRequest;
   const rendersBefore = renderStarts;
-  // The old final no longer matches; the old source sheet stays on screen until the new one is
-  // ready, so the card keeps its size while the sheet is redrawn.
-  if (resultUrls.has('sheet')) clearRenders(['sheet']);
+  // A final keeps its own source sheet for Compare; the Source views sheet on screen stays until
+  // the new one is ready, so the card keeps its size while the sheet is redrawn.
   renderPanelPlan();
   updateControls();
   const spec = layoutSpec();
@@ -789,16 +1201,16 @@ async function previewLayout() {
     const layout = await createSourceLayout(spec.files);
     if (request !== layoutRequest) return;
     const previous = resultUrls.get('sources');
-    if (previous) URL.revokeObjectURL(previous);
     resultUrls.set('sources', URL.createObjectURL(layout));
-    byId('result-tools').hidden = false;
-    if (rendersBefore === renderStarts && !rendering) showView('sources');
+    release(previous);
+    const hasRender = resultUrls.has('preview') || resultUrls.has('sheet');
+    if (show && rendersBefore === renderStarts && !rendering && !hasRender) showView('sources');
     else showView(currentView);
   } catch (error) {
     if (request === layoutRequest) byId('photo-error').textContent = error.message;
   }
 }
-for (const input of document.querySelectorAll('input[name=plan]')) input.addEventListener('change', previewLayout);
+for (const input of document.querySelectorAll('input[name=plan]')) input.addEventListener('change', () => previewLayout({ show: true }));
 
 // Vehicle identity: body style and optional make and model, sent with every render.
 // The empty choice is intentional: without one, the model reads the style from the photos.
@@ -928,7 +1340,73 @@ function showModelOptions(result) {
     option.value = `${result.make} ${label}`;
     return option;
   }));
+  if (document.activeElement === vehicleName) openModelList();
 }
+
+// Make and model suggestions: the detected make's model families in a styled list under the field
+// (a native datalist popup cannot follow the site's design). Typing filters it; arrows, Enter and
+// Escape work as in a native combobox.
+const modelList = byId('vehicle-options');
+let modelActive = -1;
+const modelChoices = () => [...byId('vehicle-models').options].map(({ value }) => value);
+function closeModelList() {
+  modelList.hidden = true;
+  modelActive = -1;
+  vehicleName.setAttribute('aria-expanded', 'false');
+  vehicleName.removeAttribute('aria-activedescendant');
+}
+function openModelList() {
+  const query = vehicleName.value.trim().toLowerCase();
+  const all = modelChoices();
+  // A field that already holds one of the choices shows the whole list again.
+  const matches = all.some((choice) => choice.toLowerCase() === query) ? all : all.filter((choice) => choice.toLowerCase().includes(query));
+  if (!matches.length || vehicleName.disabled) {
+    closeModelList();
+    return;
+  }
+  modelList.replaceChildren(...matches.slice(0, 60).map((choice, index) => {
+    const item = document.createElement('li');
+    item.id = `vehicle-option-${index}`;
+    item.setAttribute('role', 'option');
+    item.textContent = choice;
+    item.setAttribute('aria-selected', String(choice === vehicleName.value));
+    item.addEventListener('mousedown', (event) => event.preventDefault());
+    item.addEventListener('click', () => chooseModel(choice));
+    return item;
+  }));
+  modelActive = -1;
+  modelList.hidden = false;
+  vehicleName.setAttribute('aria-expanded', 'true');
+}
+function highlightModel(index) {
+  const items = [...modelList.children];
+  if (!items.length) return;
+  modelActive = (index + items.length) % items.length;
+  items.forEach((item, i) => item.classList.toggle('active', i === modelActive));
+  vehicleName.setAttribute('aria-activedescendant', items[modelActive].id);
+  items[modelActive].scrollIntoView({ block: 'nearest' });
+}
+function chooseModel(choice) {
+  vehicleName.value = choice;
+  closeModelList();
+  vehicleName.dispatchEvent(new Event('change'));
+}
+vehicleName.addEventListener('focus', openModelList);
+vehicleName.addEventListener('input', openModelList);
+vehicleName.addEventListener('blur', closeModelList);
+vehicleName.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (modelList.hidden) openModelList();
+    highlightModel(modelActive + (event.key === 'ArrowDown' ? 1 : -1));
+  } else if (event.key === 'Enter' && !modelList.hidden && modelActive >= 0) {
+    event.preventDefault();
+    chooseModel(modelList.children[modelActive].textContent);
+  } else if (event.key === 'Escape' && !modelList.hidden) {
+    event.preventDefault();
+    closeModelList();
+  }
+});
 
 // The candidates become one-click buttons, so an ambiguous photo still saves typing.
 function showVehicleSuggestions(result) {
@@ -977,9 +1455,77 @@ vehicleName.addEventListener('input', () => {
 });
 
 options.addEventListener('change', () => {
+  recordHistory();
   // Renders stay on screen after a part change; the stamp says when one shows an earlier build.
   refreshView();
   updateControls();
+});
+
+// Undo and redo step through part changes (radios and toggles), not photos or vehicle fields.
+const partsState = () => [...options.querySelectorAll('input:checked')].map(({ name, value }) => `${name}=${value}`);
+const buildHistory = [partsState()];
+let historyIndex = 0;
+function recordHistory() {
+  const state = partsState();
+  if (state.join('&') === buildHistory[historyIndex].join('&')) return;
+  buildHistory.splice(historyIndex + 1, Infinity, state);
+  if (buildHistory.length > 100) buildHistory.shift();
+  historyIndex = buildHistory.length - 1;
+}
+function updateHistoryButtons() {
+  byId('undo').disabled = Boolean(rendering) || historyIndex === 0;
+  byId('redo').disabled = Boolean(rendering) || historyIndex >= buildHistory.length - 1;
+}
+function stepHistory(step) {
+  const index = historyIndex + step;
+  if (rendering || index < 0 || index >= buildHistory.length) return;
+  historyIndex = index;
+  const checked = new Set(buildHistory[index]);
+  for (const input of options.querySelectorAll('input[type=radio], input[type=checkbox]')) input.checked = checked.has(`${input.name}=${input.value}`);
+  // The part the client's product replaces stays on Original whatever the history says.
+  lockProductPart();
+  options.dispatchEvent(new Event('change'));
+}
+byId('undo').addEventListener('click', () => stepHistory(-1));
+byId('redo').addEventListener('click', () => stepHistory(1));
+document.addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.target.matches('input[type=text], select')) return;
+  const key = event.key.toLowerCase();
+  if (key !== 'z' && key !== 'y') return;
+  event.preventDefault();
+  stepHistory(key === 'y' || event.shiftKey ? 1 : -1);
+});
+
+// Present shows the image alone, full screen; the corner button keeps the viewport tools.
+const viewport = byId('viewport');
+async function fullScreen(presenting) {
+  viewport.classList.toggle('presenting', presenting);
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await viewport.requestFullscreen();
+  } catch {
+    viewport.classList.remove('presenting');
+  }
+}
+byId('present').addEventListener('click', () => fullScreen(true));
+byId('fullscreen').addEventListener('click', () => fullScreen(false));
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) viewport.classList.remove('presenting');
+});
+// Fit shows the whole image; Fill crops it to the frame.
+byId('fit').addEventListener('click', (event) => {
+  const fill = viewport.classList.toggle('fill');
+  event.currentTarget.textContent = fill ? 'Fill' : 'Fit';
+  event.currentTarget.setAttribute('aria-pressed', String(fill));
+});
+
+// The photo rail collapses to give the stage more room.
+byId('rail-toggle').addEventListener('click', (event) => {
+  const collapsed = byId('app').classList.toggle('rail-collapsed');
+  const label = collapsed ? 'Show the photo panel' : 'Collapse the photo panel';
+  event.currentTarget.setAttribute('aria-expanded', String(!collapsed));
+  event.currentTarget.setAttribute('aria-label', label);
+  event.currentTarget.title = label;
 });
 for (const button of viewButtons) button.addEventListener('click', () => showView(button.dataset.view));
 
@@ -1018,10 +1564,15 @@ build.addEventListener('submit', async (event) => {
   if (renderButton.disabled) return;
   const output = event.submitter?.value || 'preview';
   const request = new FormData(build);
+  // A part locked by the client's product is disabled, and FormData skips disabled inputs: send
+  // every category's checked value explicitly.
+  for (const category of categories) request.set(category.id, build.elements[category.id].value);
   request.set('output', output);
   request.set('body', bodyStyle.value);
   request.set('vehicle', vehicleName.value);
   const signature = buildSignature();
+  const parts = currentParts();
+  const madeFrom = { url: sourceUrl, key: photoKey(output) };
   rendering = output;
   updateControls(output === 'sheet' ? 'Creating your final studio image…' : 'Creating your studio preview…');
   let message;
@@ -1037,8 +1588,16 @@ build.addEventListener('submit', async (event) => {
     for (const reference of references) {
       request.append(angles.includes(reference) ? 'angle' : 'reference', await imageForEdit(reference));
     }
-    // The wheel drawing rides along only while the request stays within the service's image limit.
-    if ((layout ? 1 : 0) + 1 + references.length < MAX_EDIT_IMAGES) {
+    const imageCount = (layout ? 1 : 0) + 1 + references.length;
+    // The client's product photo goes last; it needs room within the service's image limit.
+    if (product) {
+      if (imageCount >= MAX_EDIT_IMAGES) {
+        throw new Error(`The image service takes ${MAX_EDIT_IMAGES} images per edit: with your product, a final uses at most ${MAX_EDIT_IMAGES - 2} photos. Remove a photo or render a preview.`);
+      }
+      request.set('product', await imageForEdit(product.file));
+      request.set('product-part', product.part);
+    } else if (imageCount < MAX_EDIT_IMAGES) {
+      // The wheel drawing rides along only while the request stays within the image limit.
       const drawing = await wheelDesignDrawing();
       if (drawing) request.set('design', drawing);
     }
@@ -1051,18 +1610,28 @@ build.addEventListener('submit', async (event) => {
     }
     const blob = await response.blob();
     const previous = resultUrls.get(output);
-    if (previous) URL.revokeObjectURL(previous);
+    // The preview this one replaces stays available as Previous preview.
+    const previousSource = renderSources.get(output);
+    if (previous && output === 'preview') {
+      dropPreviousPreview();
+      previousPreview = previous;
+    }
     resultUrls.set(output, URL.createObjectURL(blob));
     renderBuilds.set(output, signature);
+    renderPhotos.set(output, madeFrom.key);
+    renderedParts = parts;
     if (layout) {
       const previousLayout = resultUrls.get('sources');
-      if (previousLayout) URL.revokeObjectURL(previousLayout);
-      resultUrls.set('sources', URL.createObjectURL(layout));
-    }
-    byId('result-tools').hidden = false;
+      const layoutUrl = URL.createObjectURL(layout);
+      resultUrls.set('sources', layoutUrl);
+      renderSources.set(output, layoutUrl);
+      release(previousLayout);
+    } else renderSources.set(output, madeFrom.url);
+    if (output !== 'preview') release(previous);
+    release(previousSource);
     // Show what was just rendered; Compare stays one click away for a preview.
     showView(output);
-    message = output === 'sheet' ? 'Studio final ready. Compare the bodywork, lamps and badges with your photos before sharing.' : 'Concept ready. Use Compare to check it against the original, or download the PNG.';
+    message = output === 'sheet' ? 'Final ready. Compare the bodywork, lamps and badges with your photos before sharing.' : 'Preview ready. Use Compare to check it against the original, or download the PNG.';
   } catch (error) {
     message = error instanceof TypeError ? 'Connection lost. Check the studio server and try again.' : error.message;
   } finally {
@@ -1076,7 +1645,8 @@ const themeToggle = byId('theme-toggle');
 function showTheme() {
   const dark = document.documentElement.dataset.theme === 'dark';
   themeToggle.setAttribute('aria-pressed', String(dark));
-  themeToggle.textContent = dark ? 'Light mode' : 'Dark mode';
+  byId('theme-label').textContent = 'Dark mode';
+  themeToggle.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
 }
 themeToggle.addEventListener('click', () => {
   const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -1097,5 +1667,6 @@ try {
 } catch {
   engineMessage = 'Render engine offline. Restart the studio and refresh.';
 }
+engineKnown = true;
 updateVehicleTools();
 updateControls();

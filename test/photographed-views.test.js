@@ -196,6 +196,37 @@ test('a wheel design drawing goes last, is named in the wheel instruction, and n
   assert.equal(await failure(await render(sixImages, 'sheet', [], { wheels: 'mesh' })), '400 The image service takes at most 5 images per edit.');
 });
 
+test('a product photo goes last, takes its part\'s place in the list, and needs that part on Original', async () => {
+  const numbered = (text) => text.match(/^\d+\. .*$/gm).filter((line) => !line.includes(KEEP_TINT));
+  // Wheels: the product is the new design, joined with the photographed size in one instruction.
+  const { edit } = await captureRender([['photo', '#ff0000'], ['reference', '#0000ff'], ['product', '#00ff00']], 'preview', [],
+    { paint: 'original', rim: 'bronze', 'product-part': 'wheels' });
+  assert.deepEqual(edit.images.map((image) => image.color), ['ff0000', '0000ff', '00ff00'], 'the product photo follows the photos');
+  const lines = numbered(edit.prompt);
+  assert.ok(lines[0].startsWith('1. The last image is a product photo of the exact wheel the client chose.'));
+  assert.ok(lines[0].includes('Size: exactly the photographed wheel size.'), 'the product wheel keeps the photographed size');
+  assert.ok(!edit.prompt.includes('flat drawing'), 'a product is not described as a drawing');
+  assert.ok(lines.some((line) => line.includes('satin bronze')), 'a chosen finish still applies on top of the product');
+  assert.ok(edit.prompt.includes('a wheel design drawing or a product photo when a numbered change says so'));
+
+  // Spoiler: the product replaces the catalog spoiler, and Gloss black follows it.
+  const spoiler = (await captureRender([['photo', 'red'], ['product', 'green']], 'preview', [],
+    { paint: 'original', 'product-part': 'spoiler', 'spoiler-black': 'on' })).edit.prompt;
+  const spoilerLines = numbered(spoiler);
+  assert.ok(spoilerLines[0].includes('product photo of the exact rear spoiler'));
+  assert.ok(spoilerLines[1].includes('Make the rear spoiler gloss black'));
+
+  // A product alone is a change, but it contradicts a catalog choice for the same part.
+  assert.equal(await failure(await render([['photo', 'red'], ['product', 'green']], 'preview', [], { paint: 'original', wheels: 'mesh', 'product-part': 'wheels' })),
+    '400 Your product replaces the wheel design. Set it to Original.');
+  assert.equal(await failure(await render([['photo', 'red'], ['product', 'green']], 'preview', [], { 'product-part': 'hood' })),
+    '400 Choose which part your product replaces.');
+  assert.equal(await failure(await render([['photo', 'red'], ['product', 'green'], ['design', 'gray']], 'preview', [], { wheels: 'mesh', 'product-part': 'spoiler' })),
+    '400 Send either a wheel design drawing or a product image, not both.');
+  const sixImages = [['photo', 'red'], ['angle', 'blue'], ['angle', 'white'], ['angle', 'black'], ['layout', 'green'], ['product', 'gray']];
+  assert.equal(await failure(await render(sixImages, 'sheet', [], { 'product-part': 'wheels' })), '400 The image service takes at most 5 images per edit.');
+});
+
 test('a GT wing is a numbered change that shows from the front too', async () => {
   const wing = (await captureRender([['photo', 'red']], 'preview', [], { paint: 'original', spoiler: 'wing' })).edit.prompt;
   const line = wing.match(/^1\. .*$/m)[0];
@@ -364,6 +395,13 @@ test('the body style and make anchor the car in every prompt, and the free-text 
   assert.ok(roof.includes('This is not a "floating roof" or blacked-out greenhouse'), 'the black roof names the style it must not become');
   assert.ok(roof.includes('the wide panel that runs from the roof down to the trunk lid'), 'a sedan rear pillar stays body color');
   assert.ok(roof.includes('The black never runs down any pillar'));
+  // With a new body color, body-color pillars take the new color instead of "staying as photographed".
+  const redRoof = await prompt({ paint: 'red', livery: 'roof' });
+  assert.ok(redRoof.includes('takes the car\'s body color (the new body color when one is requested)'), 'pillars follow the new paint, not black');
+  assert.ok(!redRoof.includes('the pillars stay exactly as photographed'), 'no wording ties the pillars to the old color');
+  assert.ok(redRoof.includes('Do not copy a factory two-tone or black-roof version of this model'), 'a known model is not drawn as its factory two-tone');
+  assert.ok(redRoof.includes('they have the same color as the hood in the result'), 'the pillars are anchored to the hood color');
+  assert.ok(redRoof.includes('if any of them is black while the hood is not, paint it back'), 'the roof change ends with its own check');
   // Tint: the shared rules no longer freeze the glass, and the tint names every window it covers.
   assert.ok(detected.includes('Preserve the photographed paint, wheels, tires, window tint and ride height except where explicitly changed below'));
   assert.ok(!/grille, glass, decals/.test(detected), 'the shared rules keep glass shapes, not the glass shade');

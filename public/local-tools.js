@@ -78,7 +78,7 @@ function addDevPanel() {
   panel.id = 'dev-panel';
   panel.setAttribute('aria-label', 'Local dev tools');
   panel.style.cssText = [
-    'position:fixed', 'left:12px', 'bottom:12px', 'z-index:1000', 'display:flex', 'align-items:center', 'gap:.6rem',
+    'position:fixed', 'left:64px', 'bottom:12px', 'z-index:1000', 'display:flex', 'align-items:center', 'gap:.6rem',
     'padding:.5rem .75rem', 'border:1px dashed var(--line-strong)', 'border-radius:10px',
     'background:var(--card)', 'color:var(--ink)', 'font-size:.8rem', 'box-shadow:0 2px 10px #0002'
   ].join(';');
@@ -122,12 +122,12 @@ function addDevPanel() {
 
 // ---- Copy log ---------------------------------------------------------------------------
 
-const viewButton = (view) => document.querySelector(`.view-switch [data-view="${view}"]`);
-const available = (view) => Boolean(viewButton(view)) && !viewButton(view).hidden;
+const viewButton = (view) => document.querySelector(`#result-tools [data-view="${view}"]`);
+const available = (view) => Boolean(viewButton(view)) && !viewButton(view).hidden && !viewButton(view).disabled;
 
 // Switch the design bay to a view just long enough to read the image it shows, then go back.
 function imageOf(view) {
-  const current = document.querySelector('.view-switch [aria-pressed=true]')?.dataset.view ?? 'original';
+  const current = document.querySelector('#result-tools [data-view][aria-pressed=true]')?.dataset.view ?? 'original';
   viewButton(view).click();
   const src = byId('vehicle').src;
   viewButton(current).click();
@@ -158,7 +158,7 @@ function buildText(renders) {
     .filter(Boolean);
   const body = BODY_STYLES.find(({ id }) => id === byId('body-style')?.value)?.label ?? 'n/a';
   const vehicle = byId('vehicle-name')?.value.trim() || '—';
-  const photoCount = Math.max(1, document.querySelectorAll('.view-row').length);
+  const photoCount = Math.max(1, document.querySelectorAll('.photo-tile').length);
   const plan = document.querySelector('input[name=plan]:checked')?.value;
   const final = photoCount < 2 ? 'single photo' : plan === 'four' ? 'Four views' : 'Your photos';
   const lines = [
@@ -248,16 +248,16 @@ function copyLog(event) {
 
 function addButtons() {
   addDevPanel();
-  const tools = byId('result-tools');
-  if (tools && !byId('copy-log')) {
+  const download = byId('download');
+  if (download && !byId('copy-log')) {
     const button = document.createElement('button');
     button.type = 'button';
     button.id = 'copy-log';
-    button.className = 'text-button';
+    button.className = 'ghost-button';
     button.textContent = 'Copy log';
     button.title = 'Local only: copies the original, the preview and the final (when made) and the build as one image';
     button.addEventListener('click', copyLog);
-    tools.insertBefore(button, byId('download'));
+    download.before(button);
   }
 }
 

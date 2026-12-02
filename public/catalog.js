@@ -35,6 +35,14 @@ export const BODY_STYLES = [
 ];
 export const MAX_VEHICLE_NAME = 60;
 
+// "Use my product": the studio uploads a photo of a real part the client chose, and the render fits
+// that part in place of the category's catalog options (the category stays on Original).
+export const PRODUCT_PARTS = [
+  { id: 'wheels', label: 'Wheels', category: 'wheels' },
+  { id: 'spoiler', label: 'Rear spoiler', category: 'spoiler' },
+  { id: 'front', label: 'Front splitter', category: 'front' }
+];
+
 // The build sheet shows one group at a time and one tab per category inside it.
 export const groups = [
   { id: 'body', label: 'Paint & body' },
