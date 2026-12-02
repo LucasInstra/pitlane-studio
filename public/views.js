@@ -35,9 +35,10 @@ export function assignDefaultAngles(files, choices) {
 
 // Four views: each photo keeps its assigned angle and the first unused angles fill the
 // remaining panels, so no angle appears twice. Panels follow the catalog's angle order.
-// Returns null when the plan does not apply (one photo, or every panel photographed).
+// Returns null when the plan does not apply (no photo, or every panel photographed). One photo is
+// allowed: the model then draws three of the four angles, which the design bay warns about.
 export function buildViewPlan(files, choices) {
-  if (files.length < 2 || files.length >= FOUR_VIEW_PANELS.length) return null;
+  if (files.length < 1 || files.length >= FOUR_VIEW_PANELS.length) return null;
   assignDefaultAngles(files, choices);
   const used = files.map((file) => choices.get(file));
   if (new Set(used).size !== used.length) return { error: 'Give each photo a different angle.' };
@@ -52,6 +53,22 @@ export function buildViewPlan(files, choices) {
     ...generated.map((angle) => ({ kind: 'generate', angle, file: null }))
   ].sort((a, b) => VIEW_ANGLES.indexOf(a.angle) - VIEW_ANGLES.indexOf(b.angle));
   return { panels };
+}
+
+// Studio views: the four studio angles, all drawn, with the photos only as references.
+export const STUDIO_ANGLES = ['front34', 'side', 'rear34', 'front'];
+export function studioViewPlan() {
+  return { studio: true, panels: STUDIO_ANGLES.map((id) => ({ kind: 'generate', angle: VIEW_ANGLES.find((angle) => angle.id === id), file: null })) };
+}
+
+// The final layouts offered for a photo count, the default first. `four` adds drawn angles next to
+// the photos; `studio` redraws every panel at the studio angles.
+export function finalModes(count) {
+  if (count <= 0) return [];
+  if (count === 1) return ['photos', 'four'];
+  if (count === 2) return ['photos', 'four'];
+  if (count === 3) return ['four', 'photos'];
+  return ['photos', 'studio'];
 }
 
 // Sheet panels are 16:9 tiles centered on the frame: two side by side, three or four in a 2×2

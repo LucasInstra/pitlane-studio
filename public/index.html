@@ -79,7 +79,7 @@
           <h2 id="photos-title">Vehicle photos</h2>
           <span class="count" id="photo-count">0 / 4</span>
         </div>
-        <p class="panel-sub" id="photo-detail">JPG, PNG or WebP · up to 8 MB each · up to 4 photos of the same car. Whole car in frame, wheels visible.</p>
+        <p class="panel-sub" id="photo-detail">Up to 4 photos of the same car · JPG, PNG or WebP, 8 MB.</p>
         <input type="file" id="photo" accept="image/jpeg,image/png,image/webp" class="visually-hidden" aria-describedby="photo-detail" multiple>
         <input type="file" id="more-photos" accept="image/jpeg,image/png,image/webp" class="visually-hidden" multiple>
         <div class="photo-grid" id="angle-options">
@@ -93,11 +93,12 @@
         <fieldset class="final-views" id="final-views" hidden>
           <legend>Final layout</legend>
           <div class="segmented small" role="radiogroup" aria-label="Photos in the final">
-            <label><input type="radio" name="plan" value="photos" checked>Your photos</label>
-            <label><input type="radio" name="plan" value="four">Four views</label>
+            <label><input type="radio" name="plan" value="photos" checked><span>Your photos</span></label>
+            <label><input type="radio" name="plan" value="four"><span>Four views</span></label>
+            <label><input type="radio" name="plan" value="studio"><span>Studio views</span></label>
           </div>
           <p class="muted" id="views-help"></p>
-          <p class="muted plan-summary" id="panel-plan" hidden></p>
+          <p class="plan-summary" id="panel-plan" role="status" hidden></p>
         </fieldset>
         <p id="photo-error" class="error photo-error" role="alert"></p>
       </section>
@@ -177,7 +178,6 @@
           </div>
         </div>
         <ul class="build-summary" id="build-summary" aria-label="Fitted parts"></ul>
-        <p class="muted summary-hint" id="summary-hint">Pick parts in Customize. Every category starts on Original.</p>
       </section>
     </main>
 
@@ -197,11 +197,24 @@
               <small>High quality · 1920 × 1080</small>
             </button>
           </div>
-          <p class="help" id="layout-help"></p>
           <p class="help" id="render-help" role="status">Checking render engine…</p>
         </div>
       </form>
     </aside>
   </div>
+
+  <!-- Opens when Jev does not get the car on the first try. -->
+  <dialog class="dialog" id="model-dialog" aria-labelledby="model-dialog-title" aria-describedby="model-dialog-text">
+    <div class="dialog-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>
+      <h2 id="model-dialog-title">Choose the car model</h2>
+    </div>
+    <p id="model-dialog-text"></p>
+    <div class="dialog-choices" id="model-dialog-choices"></div>
+    <div class="dialog-actions">
+      <button type="button" class="button secondary" id="model-dialog-skip">Not now</button>
+      <button type="button" class="button secondary" id="model-dialog-type">Type it myself</button>
+    </div>
+  </dialog>
 </body>
 </html>

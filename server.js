@@ -133,8 +133,12 @@ async function readForm(req, limit = (2 + MAX_REFERENCE_PHOTOS) * MAX_PHOTO_BYTE
 
 // A four-view plan lists the 2×2 panels in sheet order as `photo:<angle>` or `generate:<angle>`.
 // Every angle appears once, so the model is never asked to draw the same side twice.
+// Studio views (`plan=studio`) redraws all four panels at studio angles from the photos, so every
+// panel is generated and no photo sits in the sheet.
 function readViewPlan(form, photoCount, { FOUR_VIEW_PANELS, VIEW_ANGLES }) {
   const entries = form.getAll('panel');
+  const studio = form.get('plan') === 'studio';
+  if (studio && !entries.length) throw new RequestError(400, 'Studio views need four panels.');
   if (!entries.length) return null;
   if (entries.length !== FOUR_VIEW_PANELS.length) throw new RequestError(400, 'A four-view final needs exactly four panels.');
   const plan = entries.map((entry, index) => {
@@ -144,6 +148,11 @@ function readViewPlan(form, photoCount, { FOUR_VIEW_PANELS, VIEW_ANGLES }) {
     return { kind: match[1], angle, position: FOUR_VIEW_PANELS[index] };
   });
   if (new Set(plan.map(({ angle }) => angle.id)).size !== plan.length) throw new RequestError(400, 'Each panel needs a different angle.');
+  if (studio) {
+    if (plan.some(({ kind }) => kind !== 'generate')) throw new RequestError(400, 'Studio views generate every panel.');
+    plan.studio = true;
+    return plan;
+  }
   if (plan.filter(({ kind }) => kind === 'photo').length !== photoCount) {
     throw new RequestError(400, 'The four-view plan must place every selected photo exactly once.');
   }
@@ -154,7 +163,7 @@ function readViewPlan(form, photoCount, { FOUR_VIEW_PANELS, VIEW_ANGLES }) {
 function describePanels(plan) {
   return plan.map(({ kind, angle, position }) => `- ${position}: ${kind === 'photo'
     ? `photographed. Keep the client's photo as framed, a ${angle.prompt}.`
-    : `empty. Render this same car, with the same build, in a ${angle.prompt}, keeping the body style, door count and proportions shown in the photographed panels.`}`).join('\n');
+    : `empty. Render this same car, with the same build, in a ${angle.prompt}, keeping the body style, door count and proportions shown in the ${plan.studio ? 'photographs' : 'photographed panels'}.`}`).join('\n');
 }
 
 // The body style and the optional make and model keep the model from drifting toward another
@@ -239,7 +248,7 @@ async function buildPrompt(form, output, viewCount, plan, catalog, hasDesignDraw
     if (sections.has(heading)) throw new RequestError(500, `Duplicate heading in IMAGE_PROMPT.md: ${heading}`);
     sections.set(heading, parts[i + 1].trim());
   }
-  const layout = plan ? 'Final four views' : output === 'sheet' ? 'Final' : 'Preview';
+  const layout = plan?.studio ? 'Final studio views' : plan ? 'Final four views' : output === 'sheet' ? 'Final' : 'Preview';
   let changeCount = 0;
   const text = (heading) => {
     const body = sections.get(heading);
@@ -294,7 +303,11 @@ async function renderCar(req, res) {
   if (angles.length + references.length > MAX_REFERENCE_PHOTOS) throw new RequestError(400, 'Choose at most three additional photos.');
   const catalog = await currentCatalog();
   const plan = readViewPlan(form, 1 + angles.length, catalog);
-  const multiView = angles.length > 0 || Boolean(plan);
+  // Studio views take the photos as references only: no source sheet and no photographed panel.
+  if (plan?.studio && (output !== 'sheet' || angles.length || layouts.length)) {
+    throw new RequestError(400, 'Studio views are a final made from the photos as references, without a source layout.');
+  }
+  const multiView = angles.length > 0 || (Boolean(plan) && !plan.studio);
   if (multiView && output !== 'sheet') throw new RequestError(400, 'Select additional output angles only for a final.');
   if (layouts.length !== (multiView ? 1 : 0)) {
     throw new RequestError(400, 'A multi-view final requires one source layout and its photographed angles.');

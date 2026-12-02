@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FINAL_FRAME } from '../public/catalog.js';
-import { assignDefaultAngles, buildViewPlan, guessAngle, layoutCells } from '../public/views.js';
+import { assignDefaultAngles, buildViewPlan, finalModes, guessAngle, layoutCells, studioViewPlan } from '../public/views.js';
 
 const photo = (name) => ({ name });
 
@@ -48,11 +48,25 @@ test('otherwise missing angles follow the catalog order, each once', () => {
   assert.deepEqual(plan(['a.jpg', 'b.jpg', 'c.jpg'], ['front34', 'rear34', 'side']), ['photo:front34', 'photo:side', 'photo:rear34', 'generate:front']);
 });
 
-test('a four-view plan does not apply to one photo or four, and rejects a repeated angle', () => {
-  assert.equal(buildViewPlan([photo('a.jpg')], new Map()), null);
+test('a four-view plan applies from one photo to three, and rejects a repeated angle', () => {
+  // One photo: the photo keeps its angle and the model draws the other three.
+  const single = buildViewPlan([photo('a.jpg')], new Map());
+  assert.deepEqual(single.panels.map(({ kind, angle }) => `${kind}:${angle.id}`), ['photo:front34', 'generate:side', 'generate:rear34', 'generate:front']);
+  assert.equal(buildViewPlan([], new Map()), null);
   assert.equal(buildViewPlan(['a', 'b', 'c', 'd'].map(photo), new Map()), null);
   const files = [photo('a.jpg'), photo('b.jpg')];
   assert.deepEqual(buildViewPlan(files, new Map([[files[0], 'side'], [files[1], 'side']])), { error: 'Give each photo a different angle.' });
+});
+
+test('each photo count offers its final layouts, the default first', () => {
+  assert.deepEqual(finalModes(0), []);
+  assert.deepEqual(finalModes(1), ['photos', 'four'], 'one photo: the photo itself, four views only on request');
+  assert.deepEqual(finalModes(2), ['photos', 'four']);
+  assert.deepEqual(finalModes(3), ['four', 'photos'], 'three photos: complete the sheet with the missing angle');
+  assert.deepEqual(finalModes(4), ['photos', 'studio'], 'four photos: the photos, or studio views');
+  const studio = studioViewPlan();
+  assert.ok(studio.studio);
+  assert.deepEqual(studio.panels.map(({ kind, angle }) => `${kind}:${angle.id}`), ['generate:front34', 'generate:side', 'generate:rear34', 'generate:front']);
 });
 
 test('sheet tiles are 16:9, inside the frame and never overlapping', () => {
