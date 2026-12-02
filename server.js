@@ -179,7 +179,8 @@ function describeVehicle(form, { BODY_STYLES, MAX_VEHICLE_NAME }) {
 // otherwise drifts to bigger, lower-profile wheels), and a size change without a new design keeps
 // the photographed design. Every other change stays one instruction per section.
 function groupWheelChanges(edits, text, hasDesignDrawing) {
-  const design = edits.find((heading) => heading.startsWith('wheels.'));
+  // A product photo of a wheel is the new design, so it joins the size like a catalog design.
+  const design = edits.find((heading) => heading.startsWith('wheels.') || heading === 'product.wheels');
   const size = edits.find((heading) => heading.startsWith('size.'));
   const wheel = !design && !size ? null : [
     design && text(design),
@@ -199,7 +200,7 @@ function groupWheelChanges(edits, text, hasDesignDrawing) {
   return changes;
 }
 
-async function buildPrompt(form, output, viewCount, plan, catalog, hasDesignDrawing = false) {
+async function buildPrompt(form, output, viewCount, plan, catalog, hasDesignDrawing = false, product = null) {
   const vehicle = describeVehicle(form, catalog);
   // Rear-only parts (exhaust, diffuser) are kept out of the required, numbered list: when no image
   // shows the rear, a required part gets placed somewhere visible, such as a front fog light.
@@ -211,6 +212,11 @@ async function buildPrompt(form, output, viewCount, plan, catalog, hasDesignDraw
     if (!option) throw new RequestError(400, `Choose a valid ${category.label.toLowerCase()}.`);
     if (option.rear && style?.rear && option.rear !== style.rear) {
       throw new RequestError(400, `${option.label} does not fit this body style. Choose another ${category.label.toLowerCase()}.`);
+    }
+    // The client's product takes the category's place in the list; a catalog option would contradict it.
+    if (product?.category === category.id) {
+      if (option.id !== 'original') throw new RequestError(400, `Your product replaces the ${category.label.toLowerCase()}. Set it to Original.`);
+      edits.push(`product.${product.id}`);
     }
     if (option.id !== 'original') (category.rearOnly ? rearEdits : edits).push(`${category.id}.${option.id}`);
     if (category.toggle && form.get(`${category.id}-${category.toggle.id}`) === 'on') edits.push(`${category.id}.${category.toggle.id}`);
@@ -297,7 +303,14 @@ async function renderCar(req, res) {
   // An optional wheel design drawing always goes last, where the prompt says to find it.
   const designs = form.getAll('design');
   if (designs.length > 1) throw new RequestError(400, 'Send at most one wheel design drawing.');
-  const photos = [...layouts, form.get('photo'), ...angles, ...references, ...designs];
+  // An optional product photo (a part the client chose) also goes last; the prompt names it as the
+  // last image, so it never travels with a design drawing.
+  const products = form.getAll('product');
+  if (products.length > 1) throw new RequestError(400, 'Send at most one product image.');
+  if (products.length && designs.length) throw new RequestError(400, 'Send either a wheel design drawing or a product image, not both.');
+  const product = products.length ? (catalog.PRODUCT_PARTS ?? []).find(({ id }) => id === form.get('product-part')) : null;
+  if (products.length && !product) throw new RequestError(400, 'Choose which part your product replaces.');
+  const photos = [...layouts, form.get('photo'), ...angles, ...references, ...designs, ...products];
   if (photos.length > MAX_EDIT_IMAGES) throw new RequestError(400, `The image service takes at most ${MAX_EDIT_IMAGES} images per edit.`);
   for (const photo of photos) {
     if (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type) || !photo.size) {
@@ -318,7 +331,7 @@ async function renderCar(req, res) {
   }
 
   const edit = new FormData();
-  edit.set('prompt', await buildPrompt(form, output, plan ? plan.length : 1 + angles.length, plan, catalog, designs.length > 0));
+  edit.set('prompt', await buildPrompt(form, output, plan ? plan.length : 1 + angles.length, plan, catalog, designs.length > 0, product));
   if (output === 'sheet') {
     try {
       const source = await frameFinalPng(Buffer.from(await photos[0].arrayBuffer()));
@@ -330,7 +343,7 @@ async function renderCar(req, res) {
   const imageField = useMai || photos.length === 1 ? 'image' : 'image[]';
   const primaryName = multiView ? 'source-layout' : 'car';
   photos.forEach((photo, index) => {
-    const name = index === 0 ? primaryName : designs.includes(photo) ? 'wheel-design' : `reference-${index}`;
+    const name = index === 0 ? primaryName : designs.includes(photo) ? 'wheel-design' : products.includes(photo) ? 'product' : `reference-${index}`;
     edit.append(imageField, photo, `${name}.${photo.type.split('/')[1]}`);
   });
   const model = output === 'preview' ? previewModel : finalModel;
